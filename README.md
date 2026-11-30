@@ -17,6 +17,7 @@ ROS 2 Jazzy / Gazebo Harmonic / MoveIt 專題的複習網站：
 | --- | --- |
 | [學習整理](docs/notes.md) | ROS 2、URDF/TF、Gazebo 感測器、ros2_control、逆運動學、MoveIt、CAD 轉 URDF、AI 訓練路線、除錯方法的觀念筆記 |
 | [學習歷程](docs/portfolio.md) | 從環境建置到 pick & place 的時間軸、遇到的困難、反思與能力成長 |
+| [詳細步驟（01～09）](docs/steps/) | 從環境建置到 r005 雙臂，每個階段可以照著重做的指令、成功的樣子、卡關與解法 |
 | [兩桿 IK 與動畫](ik/) | 11/30：IK 的 Python 驗證、多組解選擇、動畫 GIF、卡關紀錄 |
 | [專題論文（期中草稿）](docs/thesis.md) | 摘要、系統架構、研究方法、目前實驗結果、討論與未來工作 |
 
