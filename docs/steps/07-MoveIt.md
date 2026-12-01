@@ -1,5 +1,7 @@
 # 07｜MoveIt 2 軌跡規劃（2026-10-15 ～ 10-17）
 
+> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 06 逆運動學 IK](06-逆運動學.md) · [08 Pick & Place 夾取放置 →](08-pick-and-place.md) · [指令網站](https://rekisss.github.io/bot/)
+
 **過關條件（階段 4）**：用 Python 下座標讓手臂走過去；加障礙物後 MoveIt 會拒絕穿過去。
 
 對象：MOGI 教材的 4 軸手臂（`mogi_arm`）。設定套件：`~/ros2_ws/src/Week-9-10-Simple-arm/bme_ros2_simple_arm_moveit_config/`
@@ -269,3 +271,7 @@ VS Code 存檔後分頁標題的 ● 要消失；再 `source ~/.bashrc`，用 `a
 | 殘留的 node 一堆 | 沒關乾淨 | PowerShell 跑 `wsl --shutdown`，重開 Ubuntu |
 | 綽號沒生效 | VS Code 沒存檔 | 確認 ●消失，`source ~/.bashrc` |
 | Gazebo 很卡 | `.bashrc` 有 `LIBGL_ALWAYS_SOFTWARE=1`（用 CPU 畫） | 能跑就先不動；卡的話在那行前面加 `#` 試試 |
+
+---
+
+> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 06 逆運動學 IK](06-逆運動學.md) · [08 Pick & Place 夾取放置 →](08-pick-and-place.md) · [指令網站](https://rekisss.github.io/bot/)

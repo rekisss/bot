@@ -1,5 +1,7 @@
 # 08｜Pick & Place 夾取放置（2026-10-17 ～ 10-18）
 
+> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 07 MoveIt 2 軌跡規劃](07-MoveIt.md) · [09 自己的手臂 r005_arm：SolidWorks → URDF → RViz → Gazebo 雙臂 →](09-自己的手臂r005.md) · [指令網站](https://rekisss.github.io/bot/)
+
 **目標**：讓教材手臂夾起桌上的 `red_box`，放到 (0.30, 0.30)。
 **結果**：方塊最後在 (0.30, 0.31)，誤差約 1 cm；方塊偏航約 1.02 rad，代表是被夾著轉過去，不是被推過去。
 
@@ -198,3 +200,7 @@ ws && git add . && git commit -m "W3: pick and place red_box"
 | 停在「① 預備點」 | IK 角度超出關節限制 | 先算可達性 |
 | 什麼都沒印 | 沒 build，找不到 `pick_place` | `rb` |
 | 方塊滑掉 | 夾力不夠 | 閉合目標往 0 或負一點 |
+
+---
+
+> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 07 MoveIt 2 軌跡規劃](07-MoveIt.md) · [09 自己的手臂 r005_arm：SolidWorks → URDF → RViz → Gazebo 雙臂 →](09-自己的手臂r005.md) · [指令網站](https://rekisss.github.io/bot/)

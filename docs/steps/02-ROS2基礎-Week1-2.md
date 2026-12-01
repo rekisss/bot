@@ -1,5 +1,7 @@
 # 02｜ROS 2 基礎（MOGI Week 1-2，2026-09-30 ～ 10 月初）
 
+> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 01 環境建置](01-環境建置.md) · [03 URDF 與 Gazebo →](03-URDF與Gazebo-Week3-4.md) · [指令網站](https://rekisss.github.io/bot/)
+
 教材：[MOGI-ROS Week-1-2-Introduction-to-ROS2](https://github.com/MOGI-ROS/Week-1-2-Introduction-to-ROS2)
 
 **過關條件**：
@@ -417,3 +419,7 @@ ros2 interface show bme_ros2_tutorials_interfaces/srv/CustomCalc        # 看格
 | `can't find '.../launch'` | CMakeLists 登記了但資料夾不存在 | `mkdir launch` |
 | 提示字元是 `PS ...>` | VS Code 開在 Windows 模式 | 左下 `><` → Reopen Folder in WSL |
 | 改了程式沒變 | 跑的是舊版 | `rb` 後 `Ctrl+C` 重開 |
+
+---
+
+> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 01 環境建置](01-環境建置.md) · [03 URDF 與 Gazebo →](03-URDF與Gazebo-Week3-4.md) · [指令網站](https://rekisss.github.io/bot/)

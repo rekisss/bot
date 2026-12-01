@@ -1,0 +1,225 @@
+# 10｜r005_arm 接上 MoveIt
+
+> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 09 自己的手臂](09-自己的手臂r005.md) · [11 深度相機避障 →](11-深度相機避障OctoMap.md) · [指令網站](https://rekisss.github.io/bot/)
+
+**過關條件**：用 Python 下一個座標，r005 在 Gazebo 裡走過去（RViz 和 Gazebo 同步）。
+
+**為什麼先做這步**：之後的避障（11）、辨識夾取（12）都要靠 MoveIt 規劃路徑。教材手臂已經會了（[07](07-MoveIt.md)），這步是把同一套搬到自己的 6 軸手臂。
+
+**策略**：MoveIt 先只接**一支手臂、不加命名空間**。雙臂 + 命名空間 + MoveIt 很容易打架，等單臂跑通再說。
+
+> 標 ⚠️ 的地方是依之前紀錄推測的名字，先跑旁邊的查詢指令，以查到的為準。
+
+---
+
+## 步驟 0：先修雙臂的重複 robot_state_publisher（15 分鐘）
+
+```bash
+pkill -9 -f "gz sim"
+ros2 launch r005_arm two_arms.launch.py      # 終端機 A
+ros2 node list | grep robot_state_publisher  # 終端機 B
+```
+
+看到 `/arm_a/robot_state_publisher` 出現兩次 = 有重複。
+
+```bash
+grep -n "robot_state_publisher" ~/ros2_ws/src/r005_arm/launch/two_arms.launch.py
+```
+
+迴圈裡應該只能有**一個** `Node(package='robot_state_publisher', ...)`。加 RViz 時（09 的 ⑤）很可能多貼了一個帶 `frame_prefix` 的版本：把 `frame_prefix` 那行搬進原本那個 Node 的 `parameters`，刪掉另一個。
+
+✅ 重開後每支手臂只剩一個 `robot_state_publisher`，兩支照樣能跳舞。
+
+## 步驟 1：確認 r005 的零件和關節名字
+
+```bash
+cd ~/ros2_ws/src/r005_arm/urdf
+grep -o '<link name="[^"]*"' r005_arm.urdf
+grep -o '<joint name="[^"]*" type="[^"]*"' r005_arm.urdf
+```
+
+記下來：第一個 link（底座，⚠️ 通常叫 `base_link`）、最後一個 link（⚠️ 可能是 `link6`）、6 個關節 `joint1`～`joint6`。
+
+## 步驟 2：加末端座標點 tool0
+
+跟教材手臂的 `end_effector_link` 一樣，是一個沒有形狀的點，MoveIt 用它當「手尖」。
+
+`r005_arm.urdf` 的 `</robot>` 上面加：
+
+```xml
+<joint name="tool0_joint" type="fixed">
+  <parent link="link6"/>            <!-- ⚠️ 換成步驟 1 查到的最後一個 link -->
+  <child link="tool0"/>
+  <origin xyz="0 0 0.05" rpy="0 0 0"/>   <!-- ⚠️ 手尖離最後關節多遠，從 SolidWorks 量 -->
+</joint>
+<link name="tool0"/>
+```
+
+```bash
+check_urdf ~/ros2_ws/src/r005_arm/urdf/r005_arm.urdf | tail -5   # 沒有就 sudo apt install liburdfdom-tools
+```
+
+✅ 樹狀圖最下面出現 `tool0`。
+
+## 步驟 3：控制器換成 MoveIt 用的那種
+
+現在的 `arm_controller` 是 ForwardCommandController（直接給角度），MoveIt 要的是 **JointTrajectoryController**（給一整條軌跡）。另外開一份設定，不動原本雙臂跳舞用的：
+
+`~/ros2_ws/src/r005_arm/config/controllers_moveit.yaml`
+
+```yaml
+controller_manager:
+  ros__parameters:
+    update_rate: 100
+    use_sim_time: true
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    arm_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+arm_controller:
+  ros__parameters:
+    joints: [joint1, joint2, joint3, joint4, joint5, joint6]
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]
+    allow_partial_joints_goal: true
+```
+
+## 步驟 4：單臂 launch `one_arm.launch.py`
+
+不改 URDF 檔，在 launch 裡把命名空間拿掉、換成新的控制器設定。
+
+`~/ros2_ws/src/r005_arm/launch/one_arm.launch.py`
+
+```python
+import os
+from launch import LaunchDescription
+from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+from ament_index_python.packages import get_package_share_directory
+
+
+def generate_launch_description():
+    pkg = get_package_share_directory('r005_arm')
+    with open(os.path.join(pkg, 'urdf', 'r005_arm.urdf')) as f:
+        urdf = f.read()
+
+    # 拿掉門牌、改用 MoveIt 版控制器
+    urdf = urdf.replace('<ros><namespace>/arm_a</namespace></ros>', '')
+    urdf = urdf.replace('config/controllers.yaml', 'config/controllers_moveit.yaml')
+
+    gazebo = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(
+            get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')),
+        launch_arguments={'gz_args': 'empty.sdf -r'}.items())
+
+    return LaunchDescription([
+        SetEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.dirname(pkg)),
+        gazebo,
+        Node(package='robot_state_publisher', executable='robot_state_publisher',
+             parameters=[{'robot_description': ParameterValue(urdf, value_type=str),
+                          'use_sim_time': True}]),
+        Node(package='ros_gz_sim', executable='create',
+             arguments=['-topic', '/robot_description', '-name', 'r005']),
+        Node(package='ros_gz_bridge', executable='parameter_bridge',
+             arguments=['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock']),
+        Node(package='controller_manager', executable='spawner',
+             arguments=['joint_state_broadcaster', 'arm_controller']),
+    ])
+```
+
+⚠️ 第一個 `replace` 要和你 URDF 裡那行**一模一樣**（空白也算）。先查：
+
+```bash
+grep -n "namespace" ~/ros2_ws/src/r005_arm/urdf/r005_arm.urdf
+```
+
+build 並測試：
+
+```bash
+cd ~/ros2_ws && rb
+pkill -9 -f "gz sim"
+ros2 launch r005_arm one_arm.launch.py                       # 終端機 A
+ros2 control list_controllers                                # 終端機 B：兩個都 active
+ros2 action list | grep follow_joint_trajectory              # 要看到 /arm_controller/follow_joint_trajectory
+```
+
+✅ 有 `follow_joint_trajectory` = MoveIt 可以接了。
+
+## 步驟 5：Setup Assistant 產生 r005_moveit_config
+
+```bash
+ros2 run moveit_setup_assistant moveit_setup_assistant
+```
+
+照 [07 的 W1 步驟 3](07-MoveIt.md) 一頁一頁做，r005 不一樣的地方：
+
+| 頁 | r005 的填法 |
+| --- | --- |
+| Load | `~/ros2_ws/src/r005_arm/urdf/r005_arm.urdf` |
+| Self-Collisions | Generate（URDF 改過就要重做） |
+| Planning Groups | 只建 `arm`：Kinematic Chain，Base `base_link`、Tip `tool0`，solver KDL。**還沒有夾爪，不建 gripper** |
+| Robot Poses | `home`：6 個關節都 0；再存一個 `ready`（手臂彎著、不是直的），每個都按 Save |
+| End Effectors | 跳過（沒夾爪） |
+| ROS 2 Controllers | 確認叫 `arm_controller`，類型 JointTrajectoryController |
+| MoveIt Controllers | FollowJointTrajectory |
+| Configuration Files | 存到 `~/ros2_ws/src/r005_moveit_config` → Generate |
+
+6 軸可以控制方向，**不用**加 `position_only_ik`。
+
+## 步驟 6：修設定檔
+
+和 07 一樣的四處，幾乎一定要改：
+
+| 錯誤關鍵字 | 檔案 | 改法 |
+| --- | --- | --- |
+| `expected [double] got [integer]` | `joint_limits.yaml` | 整數改小數 |
+| `No acceleration limit was defined` | `joint_limits.yaml` | 每個關節 `has_acceleration_limits: true`、`max_acceleration: 3.14` |
+| `Unable to identify any set of controllers` | `moveit_controllers.yaml` | 補 `action_ns: follow_joint_trajectory`、`default: true` |
+| `Didn't receive robot state` | 執行時 | `ros2 param set /move_group use_sim_time true` |
+
+```bash
+cd ~/ros2_ws && rb
+```
+
+## 步驟 7：RViz 拖球規劃
+
+```bash
+pkill -9 -f "gz sim"
+ros2 launch r005_arm one_arm.launch.py                                   # 終端機 A
+ros2 launch r005_moveit_config move_group.launch.py                      # 終端機 B
+ros2 launch r005_moveit_config moveit_rviz.launch.py                     # 終端機 C
+ros2 param set /move_group use_sim_time true                             # 終端機 D
+```
+
+拖末端的球 → Plan & Execute。
+
+✅ RViz 和 Gazebo 的 r005 一起動到目標。📸 截圖：`10-1_r005_MoveIt規劃.png`
+
+小實驗：Goal State 選 `home` / `ready` 來回切；把球拖到很遠看它失敗。
+
+## 步驟 8：Python 下座標（過關）
+
+照 [07 的 W2](07-MoveIt.md) 做一個 `r005_goto.py`，差別：
+
+- Planning group 叫 `arm`，末端叫 `tool0`
+- 放在新套件 `~/ros2_ws/src/r005_apps`（`ros2 pkg create --build-type ament_python r005_apps --dependencies rclpy`），不要放進教材資料夾
+- launch 檔照 `moveit_py_demo.launch.py` 抄，`MoveItConfigsBuilder("r005_arm", package_name="r005_moveit_config")`
+
+先只給位置、方向用目前的，搆得到再加方向。
+
+✅ **過關**：Python 給 (x, y, z)，手臂走過去，程式印出規劃成功。📸 錄影：`10-2_r005_goto.mp4`
+
+---
+
+## 卡關紀錄
+
+| 症狀 | 原因 | 解法 |
+| --- | --- | --- |
+| （做的時候遇到就補上） | | |
+
+---
+
+> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 09 自己的手臂](09-自己的手臂r005.md) · [11 深度相機避障 →](11-深度相機避障OctoMap.md) · [指令網站](https://rekisss.github.io/bot/)

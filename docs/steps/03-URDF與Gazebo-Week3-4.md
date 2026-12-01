@@ -1,5 +1,7 @@
 # 03｜URDF 與 Gazebo（MOGI Week 3-4，2026-10 上旬）
 
+> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 02 ROS 2 基礎](02-ROS2基礎-Week1-2.md) · [04 Gazebo 感測器 →](04-感測器-Week5-6.md) · [指令網站](https://rekisss.github.io/bot/)
+
 教材：[MOGI-ROS Week-3-4-Gazebo-basics](https://github.com/MOGI-ROS/Week-3-4-Gazebo-basics)
 課程套件：`~/ros2_ws/src/Week-3-4-Gazebo-basics/bme_gazebo_basics/`（比 repo 根目錄多一層）
 
@@ -134,3 +136,7 @@ gz model --list                                        # Gazebo 裡有哪些模�
 | teleop 按了沒反應 | 輸入法是中文或沒點到視窗 | 切英文、點終端機 |
 | teleop 有跳字但車不動 | 萬向球摩擦太大 | 步驟 9 |
 | launch 找不到 `mogi_trajectory_server` | 沒 clone | 步驟 0 |
+
+---
+
+> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 02 ROS 2 基礎](02-ROS2基礎-Week1-2.md) · [04 Gazebo 感測器 →](04-感測器-Week5-6.md) · [指令網站](https://rekisss.github.io/bot/)

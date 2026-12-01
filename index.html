@@ -83,6 +83,9 @@ pre{margin:0;background:var(--code-bg);color:var(--code-fg);border-radius:8px;pa
 .copy{position:absolute;top:7px;right:7px;padding:3px 10px;border-radius:5px;border:1px solid var(--code-dim);background:transparent;color:var(--code-fg);font-size:12px;cursor:pointer}
 .copy:hover{border-color:var(--code-fg)}
 .copy.done{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.links{display:flex;flex-wrap:wrap;gap:6px}
+.links a{font-size:13.5px;text-decoration:none;color:var(--accent);border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:var(--accent-soft)}
+.links a:hover{border-color:currentColor}
 .note{margin:0;font-size:13.5px;color:var(--muted);white-space:pre-line}
 .note b{color:var(--warn);margin-right:6px;font-weight:700}
 .empty{color:var(--muted)}
@@ -117,8 +120,181 @@ html{scroll-behavior:smooth}
 </head>
 <body>
 <div class="wrap"><header class="top" id="top"></header><main id="content" class="wrap-inner" style="display:flex;flex-direction:column;gap:44px"></main></div><div id="bar" hidden></div><script type="application/json" id="data">{
- "updated": "2026-11-17",
+ "updated": "2026-12-01",
  "sections": [
+  {
+   "id": "map",
+   "group": "專案地圖",
+   "title": "📘 專案地圖（從這裡開始）",
+   "intro": "整個專題的入口。不知道做到哪、下一步做什麼，先點「總操作手冊」。每份文件最上面都有導覽列，可以互相跳。",
+   "cards": [
+    {
+     "id": "m1",
+     "where": "none",
+     "title": "總操作手冊",
+     "desc": "現在在哪一步、全部路線 01–14、每天開工收工、萬用急救、出問題後怎麼更新步驟、資料夾怎麼連在一起。",
+     "blocks": [],
+     "note": "",
+     "links": [
+      {
+       "text": "打開總操作手冊",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8A.md"
+      },
+      {
+       "text": "步驟總覽",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/README.md"
+      },
+      {
+       "text": "GitHub repo",
+       "href": "https://github.com/rekisss/bot"
+      }
+     ]
+    },
+    {
+     "id": "m2",
+     "where": "none",
+     "title": "接下來要做的（10–14）",
+     "desc": "每一份都有：過關條件、一步一步的指令、成功長什麼樣、卡關紀錄（做的時候補上）。",
+     "blocks": [],
+     "note": "標 ⚠️ 的名字是推測的，先跑旁邊的查詢指令再改。",
+     "links": [
+      {
+       "text": "10 r005 接 MoveIt ⬅ 下一步",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/10-r005%E6%8E%A5MoveIt.md"
+      },
+      {
+       "text": "11 深度相機避障",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/11-%E6%B7%B1%E5%BA%A6%E7%9B%B8%E6%A9%9F%E9%81%BF%E9%9A%9COctoMap.md"
+      },
+      {
+       "text": "12 物體辨識",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/12-%E7%89%A9%E9%AB%94%E8%BE%A8%E8%AD%98YOLO.md"
+      },
+      {
+       "text": "13 夾力控制",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/13-%E5%A4%BE%E5%8A%9B%E6%8E%A7%E5%88%B6.md"
+      },
+      {
+       "text": "14 觸覺夾爪 + AI",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/14-%E8%A7%B8%E8%A6%BA%E5%A4%BE%E7%88%AA%E8%88%87%E6%A8%A1%E4%BB%BF%E5%AD%B8%E7%BF%92.md"
+      }
+     ]
+    },
+    {
+     "id": "m3",
+     "where": "none",
+     "title": "已完成（01–09）：照著可以重做",
+     "desc": "每一步實際打過的指令、成功的樣子、卡住的地方和解法。",
+     "blocks": [],
+     "note": "",
+     "links": [
+      {
+       "text": "01 環境建置",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/01-%E7%92%B0%E5%A2%83%E5%BB%BA%E7%BD%AE.md"
+      },
+      {
+       "text": "02 ROS 2 基礎",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/02-ROS2%E5%9F%BA%E7%A4%8E-Week1-2.md"
+      },
+      {
+       "text": "03 URDF 與 Gazebo",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/03-URDF%E8%88%87Gazebo-Week3-4.md"
+      },
+      {
+       "text": "04 感測器",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/04-%E6%84%9F%E6%B8%AC%E5%99%A8-Week5-6.md"
+      },
+      {
+       "text": "05 模擬手臂",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/05-%E6%A8%A1%E6%93%AC%E6%89%8B%E8%87%82-Week9-10.md"
+      },
+      {
+       "text": "06 逆運動學",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/06-%E9%80%86%E9%81%8B%E5%8B%95%E5%AD%B8.md"
+      },
+      {
+       "text": "07 MoveIt 2",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/07-MoveIt.md"
+      },
+      {
+       "text": "08 Pick & Place",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/08-pick-and-place.md"
+      },
+      {
+       "text": "09 自己的手臂 r005",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/steps/09-%E8%87%AA%E5%B7%B1%E7%9A%84%E6%89%8B%E8%87%82r005.md"
+      }
+     ]
+    },
+    {
+     "id": "m4",
+     "where": "none",
+     "title": "觀念、歷程、論文、程式",
+     "desc": "學習整理＝觀念複習；學習歷程＝推甄用時間軸與反思；論文＝期中草稿；ws/＝電腦上自己程式的備份。",
+     "blocks": [],
+     "note": "",
+     "links": [
+      {
+       "text": "學習整理",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/notes.md"
+      },
+      {
+       "text": "學習歷程",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/portfolio.md"
+      },
+      {
+       "text": "專題論文",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/thesis.md"
+      },
+      {
+       "text": "兩桿 IK",
+       "href": "https://github.com/rekisss/bot/blob/main/ik/README.md"
+      },
+      {
+       "text": "程式備份 ws/",
+       "href": "https://github.com/rekisss/bot/blob/main/ws/README.md"
+      }
+     ]
+    },
+    {
+     "id": "m5",
+     "where": "term",
+     "title": "每次的固定流程",
+     "desc": "開工清乾淨 → 照步驟文件做 → 收工同步到 GitHub。",
+     "blocks": [
+      {
+       "label": "開工",
+       "code": "conda deactivate 2>/dev/null\npkill -9 -f \"gz sim\"\ncd ~/ros2_ws && source install/setup.bash"
+      },
+      {
+       "label": "收工：關模擬、同步程式和文件到 GitHub",
+       "code": "pkill -9 -f \"gz sim\"\n~/bot/tools/sync.sh \"今天做了什麼\""
+      }
+     ],
+     "note": "sync.sh 第一次要先設定（gh auth login、clone bot），見總操作手冊第 4 節。",
+     "links": [
+      {
+       "text": "第一次設定 sync",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8A.md"
+      }
+     ]
+    },
+    {
+     "id": "m6",
+     "where": "none",
+     "title": "卡住了、解掉了：步驟怎麼更新",
+     "desc": "卡住先查：那一步的卡關紀錄 → 這個網站的「卡住時」→ 操作手冊的萬用急救。\n超過 30 分鐘就到 Claude 的「專題」Project 貼：做到哪一步、跑的指令、終端機最後 20 行。\n解掉後跟 Claude 說「X 的步驟 Y 卡在…用…解掉，幫我更新」，它會改步驟文件、這個網站和進度看板。",
+     "blocks": [],
+     "note": "自己改也可以：GitHub 點檔案 → 鉛筆 → Commit；或在 ~/bot 改完跑 sync.sh。",
+     "links": [
+      {
+       "text": "更新規則（第 6 節）",
+       "href": "https://github.com/rekisss/bot/blob/main/docs/%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8A.md"
+      }
+     ]
+    }
+   ]
+  },
   {
    "id": "quick",
    "group": "快速啟動",
@@ -1211,7 +1387,7 @@ html{scroll-behavior:smooth}
 
   function matches(c){
     if (!query) return true;
-    var hay = [c.title, c.desc, c.note].concat((c.blocks||[]).map(function(b){ return b.label+' '+b.code; })).join(' ').toLowerCase();
+    var hay = [c.title, c.desc, c.note].concat((c.links||[]).map(function(l){ return l.text; })).concat((c.blocks||[]).map(function(b){ return b.label+' '+b.code; })).join(' ').toLowerCase();
     return hay.indexOf(query.toLowerCase()) !== -1;
   }
 
@@ -1237,7 +1413,10 @@ html{scroll-behavior:smooth}
     return '<article class="card">' +
       '<div class="card-top">'+step+'<h3>'+esc(c.title)+'</h3><span class="where w-'+placeKey(c.where)+'">'+esc(placeName(c.where))+'</span></div>' +
       (c.desc ? '<p class="desc">'+esc(c.desc)+'</p>' : '') + blocks +
-      (c.note ? '<p class="note"><b>提醒</b>'+esc(c.note)+'</p>' : '') + '</article>';
+      (c.note ? '<p class="note"><b>提醒</b>'+esc(c.note)+'</p>' : '') +
+      ((c.links||[]).length ? '<div class="links">' + c.links.filter(function(l){ return /^https:\/\//.test(l.href); }).map(function(l){
+        return '<a href="'+esc(l.href)+'" target="_blank" rel="noopener">'+esc(l.text)+'</a>'; }).join('') + '</div>' : '') +
+      '</article>';
   }
 
   function cardEdit(s, si, c, ci){
