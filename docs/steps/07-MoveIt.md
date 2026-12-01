@@ -2,6 +2,12 @@
 
 > 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 06 逆運動學 IK](06-逆運動學.md) · [08 Pick & Place 夾取放置 →](08-pick-and-place.md) · [指令網站](https://rekisss.github.io/bot/)
 
+> 💡 **白話版**
+> - **這一步在做什麼**：用 MoveIt 讓手臂自己規劃路線：先在 RViz 拖球，再用 Python 下座標，還加了障礙物。
+> - **為什麼要做**：不用自己算每一步怎麼動、會不會撞，交給「手臂的導航 App」。
+> - **看不懂先複習**：[9 MoveIt](../從零看懂.md#ch9)、[7 控制器](../從零看懂.md#ch7)（完全新手從 [從零看懂](../從零看懂.md) 第 1 章開始）
+
+
 **過關條件（階段 4）**：用 Python 下座標讓手臂走過去；加障礙物後 MoveIt 會拒絕穿過去。
 
 對象：MOGI 教材的 4 軸手臂（`mogi_arm`）。設定套件：`~/ros2_ws/src/Week-9-10-Simple-arm/bme_ros2_simple_arm_moveit_config/`

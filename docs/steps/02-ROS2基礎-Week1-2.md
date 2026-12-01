@@ -2,6 +2,12 @@
 
 > 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 01 環境建置](01-環境建置.md) · [03 URDF 與 Gazebo →](03-URDF與Gazebo-Week3-4.md) · [指令網站](https://rekisss.github.io/bot/)
 
+> 💡 **白話版**
+> - **這一步在做什麼**：學 ROS 最基本的溝通方式：寫兩支小程式，一支發訊息、一支收訊息，再用一個 launch 檔同時開它們。
+> - **為什麼要做**：機器人是很多小程式合作的，先學會它們怎麼互相講話。
+> - **看不懂先複習**：[3 ROS 2](../從零看懂.md#ch3)（完全新手從 [從零看懂](../從零看懂.md) 第 1 章開始）
+
+
 教材：[MOGI-ROS Week-1-2-Introduction-to-ROS2](https://github.com/MOGI-ROS/Week-1-2-Introduction-to-ROS2)
 
 **過關條件**：

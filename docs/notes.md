@@ -1,6 +1,6 @@
 # 機械手臂專題｜學習整理
 
-> 🧭 [總操作手冊](操作手冊.md) · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [學習歷程](portfolio.md) · [專題論文](thesis.md) · [IK 練習](../ik/) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](操作手冊.md) · [從零看懂](從零看懂.md) · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [學習歷程](portfolio.md) · [專題論文](thesis.md) · [IK 練習](../ik/) · [指令網站](https://rekisss.github.io/bot/)
 
 > 整理期間：2026-09-30 ～ 2026-10-19
 > 環境：Windows 11 + WSL2 Ubuntu 24.04、ROS 2 Jazzy、Gazebo Harmonic、MoveIt 2

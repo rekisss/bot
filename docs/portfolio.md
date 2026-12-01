@@ -1,6 +1,6 @@
 # 學習歷程｜從零開始的視覺力控機械手臂
 
-> 🧭 [總操作手冊](操作手冊.md) · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [學習歷程](portfolio.md) · [專題論文](thesis.md) · [IK 練習](../ik/) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](操作手冊.md) · [從零看懂](從零看懂.md) · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [學習歷程](portfolio.md) · [專題論文](thesis.md) · [IK 練習](../ik/) · [指令網站](https://rekisss.github.io/bot/)
 
 > 國立臺北科技大學 機電工程系 二年級
 > 記錄期間：2026 年 9 月底 ～ 10 月 19 日（持續更新中）
