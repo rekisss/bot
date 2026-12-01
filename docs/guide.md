@@ -109,8 +109,8 @@ pkill -9 -f "gz sim"
 └── ~/bot/                         ← GitHub repo rekisss/bot（網站 + 文件 + 程式備份）
     ├── index.html                 指令網站 https://rekisss.github.io/bot/
     ├── docs/
-    │   ├── guide.md            ★ 你現在看的這份（入口：怎麼做）
-    │   ├── basics.md            ★ 複習觀念：比喻、圖、名詞字典、自我測驗
+    │   ├── guide.md               ★ 你現在看的這份（入口：怎麼做）
+    │   ├── basics.md              ★ 複習觀念：比喻、圖、名詞字典、自我測驗
     │   ├── steps/01～14           每一步的詳細步驟 + 卡關紀錄
     │   ├── notes.md               觀念整理
     │   ├── portfolio.md           學習歷程（推甄）
