@@ -1,6 +1,6 @@
 # 從零看懂：機械手臂專題複習手冊
 
-> 🧭 [總操作手冊](操作手冊.md) · **從零看懂** · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [學習歷程](portfolio.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](guide.md) · **從零看懂** · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [學習歷程](portfolio.md) · [指令網站](https://rekisss.github.io/bot/)
 
 **這份寫給誰**：完全沒碰過 ROS 的人，或是學過但忘光的自己。
 **不需要**：會 Linux、會機器人。只要知道「程式」大概是什麼就好。
@@ -744,4 +744,4 @@ A 組 AI 只看影像 + 關節，B 組多看指尖壓力；比較夾紙杯、海
 
 ---
 
-> 🧭 [總操作手冊](操作手冊.md) · **從零看懂** · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](guide.md) · **從零看懂** · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [指令網站](https://rekisss.github.io/bot/)

@@ -1,16 +1,16 @@
 # 10｜r005_arm 接上 MoveIt
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 09 自己的手臂](09-自己的手臂r005.md) · [11 深度相機避障 →](11-深度相機避障OctoMap.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 09 自己的手臂](09-r005-arm.md) · [11 深度相機避障 →](11-octomap.md) · [指令網站](https://rekisss.github.io/bot/)
 
 > 💡 **白話版**
 > - **這一步在做什麼**：讓 MoveIt 也能控制 r005：加一個手尖的點、換成 MoveIt 吃的控制器、用精靈產生設定，最後用 Python 下座標。
 > - **為什麼要做**：之後的避障、辨識、夾取全都靠 MoveIt 規劃，r005 一定要先接上。
-> - **看不懂先複習**：[9 MoveIt](../從零看懂.md#ch9)、[7 兩種控制器](../從零看懂.md#ch7)（完全新手從 [從零看懂](../從零看懂.md) 第 1 章開始）
+> - **看不懂先複習**：[9 MoveIt](../basics.md#ch9)、[7 兩種控制器](../basics.md#ch7)（完全新手從 [從零看懂](../basics.md) 第 1 章開始）
 
 
 **過關條件**：用 Python 下一個座標，r005 在 Gazebo 裡走過去（RViz 和 Gazebo 同步）。
 
-**為什麼先做這步**：之後的避障（11）、辨識夾取（12）都要靠 MoveIt 規劃路徑。教材手臂已經會了（[07](07-MoveIt.md)），這步是把同一套搬到自己的 6 軸手臂。
+**為什麼先做這步**：之後的避障（11）、辨識夾取（12）都要靠 MoveIt 規劃路徑。教材手臂已經會了（[07](07-moveit.md)），這步是把同一套搬到自己的 6 軸手臂。
 
 **策略**：MoveIt 先只接**一支手臂、不加命名空間**。雙臂 + 命名空間 + MoveIt 很容易打架，等單臂跑通再說。
 
@@ -160,7 +160,7 @@ ros2 action list | grep follow_joint_trajectory              # 要看到 /arm_co
 ros2 run moveit_setup_assistant moveit_setup_assistant
 ```
 
-照 [07 的 W1 步驟 3](07-MoveIt.md) 一頁一頁做，r005 不一樣的地方：
+照 [07 的 W1 步驟 3](07-moveit.md) 一頁一頁做，r005 不一樣的地方：
 
 | 頁 | r005 的填法 |
 | --- | --- |
@@ -208,7 +208,7 @@ ros2 param set /move_group use_sim_time true                             # 終�
 
 ## 步驟 8：Python 下座標（過關）
 
-照 [07 的 W2](07-MoveIt.md) 做一個 `r005_goto.py`，差別：
+照 [07 的 W2](07-moveit.md) 做一個 `r005_goto.py`，差別：
 
 - Planning group 叫 `arm`，末端叫 `tool0`
 - 放在新套件 `~/ros2_ws/src/r005_apps`（`ros2 pkg create --build-type ament_python r005_apps --dependencies rclpy`），不要放進教材資料夾
@@ -228,4 +228,4 @@ ros2 param set /move_group use_sim_time true                             # 終�
 
 ---
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 09 自己的手臂](09-自己的手臂r005.md) · [11 深度相機避障 →](11-深度相機避障OctoMap.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 09 自己的手臂](09-r005-arm.md) · [11 深度相機避障 →](11-octomap.md) · [指令網站](https://rekisss.github.io/bot/)

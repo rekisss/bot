@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 把 ~/ros2_ws 裡自己寫的程式複製進 ~/bot/ws，再推上 GitHub。
 # 用法：~/bot/tools/sync.sh "今天做了什麼"
-# 說明：docs/操作手冊.md 第 4 節
+# 說明：docs/guide.md 第 4 節
 set -e
 
 BOT="$(cd "$(dirname "$0")/.." && pwd)"

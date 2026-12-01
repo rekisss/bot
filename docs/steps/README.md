@@ -1,34 +1,34 @@
 # 詳細步驟 01–14
 
-> 🧭 [總操作手冊](../操作手冊.md) · [從零看懂](../從零看懂.md) · [學習整理](../notes.md) · [學習歷程](../portfolio.md) · [專題論文](../thesis.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [從零看懂](../basics.md) · [學習整理](../notes.md) · [學習歷程](../portfolio.md) · [專題論文](../thesis.md) · [指令網站](https://rekisss.github.io/bot/)
 
-每一份最上面都有「💡 白話版」說明這一步在做什麼、為什麼；看不懂的名詞點連結到[從零看懂](../從零看懂.md)。
+每一份最上面都有「💡 白話版」說明這一步在做什麼、為什麼；看不懂的名詞點連結到[從零看懂](../basics.md)。
 
 每一份都可以照著從頭重做一次：要打的指令、貼到哪裡、成功長什麼樣、我卡住的地方和解法。
 
 | # | 主題 | 日期 | 過關成果 |
 | --- | --- | --- | --- |
-| 01 | [環境建置](01-環境建置.md) | 9/30 | WSL2 + Ubuntu 24.04 + ROS 2 Jazzy + Gazebo，用顯示卡畫圖 |
-| 02 | [ROS 2 基礎（Week 1-2）](02-ROS2基礎-Week1-2.md) | 9/30 ～ 10 月初 | talker/listener、launch、remap、parameter、service |
-| 03 | [URDF 與 Gazebo（Week 3-4）](03-URDF與Gazebo-Week3-4.md) | 10 月上旬 | 自己寫 URDF 小車，鍵盤在 Gazebo 開車 |
-| 04 | [感測器（Week 5-6）](04-感測器-Week5-6.md) | 10/12 ～ 10/13 | 相機、影像壓縮、IMU + EKF、RGBD 點雲、OpenCV 追紅球 |
-| 05 | [模擬手臂（Week 9-10）](05-模擬手臂-Week9-10.md) | 10/13 | 手臂組裝、ros2_control、摩擦力夾取、接觸感測器 |
-| 06 | [逆運動學](06-逆運動學.md) | 10/14 ～ 10/15、11/30 | 修好 atan2 bug、可達性分析、兩桿 IK 選解與動畫 |
-| 07 | [MoveIt 2](07-MoveIt.md) | 10/15 ～ 10/17 | Setup Assistant、moveit_py 走三點、障礙物、一鍵啟動 |
+| 01 | [環境建置](01-setup.md) | 9/30 | WSL2 + Ubuntu 24.04 + ROS 2 Jazzy + Gazebo，用顯示卡畫圖 |
+| 02 | [ROS 2 基礎（Week 1-2）](02-ros2-basics.md) | 9/30 ～ 10 月初 | talker/listener、launch、remap、parameter、service |
+| 03 | [URDF 與 Gazebo（Week 3-4）](03-urdf-gazebo.md) | 10 月上旬 | 自己寫 URDF 小車，鍵盤在 Gazebo 開車 |
+| 04 | [感測器（Week 5-6）](04-sensors.md) | 10/12 ～ 10/13 | 相機、影像壓縮、IMU + EKF、RGBD 點雲、OpenCV 追紅球 |
+| 05 | [模擬手臂（Week 9-10）](05-sim-arm.md) | 10/13 | 手臂組裝、ros2_control、摩擦力夾取、接觸感測器 |
+| 06 | [逆運動學](06-inverse-kinematics.md) | 10/14 ～ 10/15、11/30 | 修好 atan2 bug、可達性分析、兩桿 IK 選解與動畫 |
+| 07 | [MoveIt 2](07-moveit.md) | 10/15 ～ 10/17 | Setup Assistant、moveit_py 走三點、障礙物、一鍵啟動 |
 | 08 | [Pick & Place](08-pick-and-place.md) | 10/17 ～ 10/18 | 夾起紅色方塊放到指定位置，誤差約 1 cm |
-| 09 | [自己的手臂 r005_arm](09-自己的手臂r005.md) | 10/13 ～ 10/19 | SolidWorks → URDF、關節極限、dance.py、Gazebo 雙臂 |
+| 09 | [自己的手臂 r005_arm](09-r005-arm.md) | 10/13 ～ 10/19 | SolidWorks → URDF、關節極限、dance.py、Gazebo 雙臂 |
 
 **接下來（還沒做，照著做就好；做完補日期和卡關紀錄）**
 
 | # | 主題 | 狀態 | 過關條件 |
 | --- | --- | --- | --- |
-| 10 | [r005_arm 接上 MoveIt](10-r005接MoveIt.md) | ⬜ **下一步** | Python 下座標，r005 走過去 |
-| 11 | [深度相機避障（OctoMap）](11-深度相機避障OctoMap.md) | ⬜ | 放箱子擋路，手臂自己繞過 |
-| 12 | [物體辨識（OpenCV → YOLO）](12-物體辨識YOLO.md) | ⬜ | 算出物體 3D 座標，手臂走到正上方 |
-| 13 | [夾力控制（模擬）](13-夾力控制.md) | ⬜ | 夾力穩在目標 ±10%，加雜訊不抖 |
-| 14 | [觸覺夾爪實機 + 模仿學習](14-觸覺夾爪與模仿學習.md) | ⬜ | 有觸覺 vs 無觸覺的成功率表 |
+| 10 | [r005_arm 接上 MoveIt](10-r005-moveit.md) | ⬜ **下一步** | Python 下座標，r005 走過去 |
+| 11 | [深度相機避障（OctoMap）](11-octomap.md) | ⬜ | 放箱子擋路，手臂自己繞過 |
+| 12 | [物體辨識（OpenCV → YOLO）](12-object-detection.md) | ⬜ | 算出物體 3D 座標，手臂走到正上方 |
+| 13 | [夾力控制（模擬）](13-grip-force.md) | ⬜ | 夾力穩在目標 ±10%，加雜訊不抖 |
+| 14 | [觸覺夾爪實機 + 模仿學習](14-tactile-learning.md) | ⬜ | 有觸覺 vs 無觸覺的成功率表 |
 
-**從哪開始**：先看[總操作手冊](../操作手冊.md)的「現在在哪」。觀念整理看 [notes.md](../notes.md)，學習時間軸與反思看 [portfolio.md](../portfolio.md)，常用指令看[網站](https://rekisss.github.io/bot/)。
+**從哪開始**：先看[總操作手冊](../guide.md)的「現在在哪」。觀念整理看 [notes.md](../notes.md)，學習時間軸與反思看 [portfolio.md](../portfolio.md)，常用指令看[網站](https://rekisss.github.io/bot/)。
 
 ---
 

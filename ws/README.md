@@ -1,15 +1,15 @@
 # ws/：電腦上程式的備份
 
-> 🧭 [總操作手冊](../docs/操作手冊.md) · [詳細步驟](../docs/steps/) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../docs/guide.md) · [詳細步驟](../docs/steps/) · [指令網站](https://rekisss.github.io/bot/)
 
 這個資料夾是 `~/ros2_ws/src` 裡**自己寫的程式**的複本，由 [`tools/sync.sh`](../tools/sync.sh) 自動複製，不要直接在這裡改（下次同步會被蓋掉）。要改請改電腦上的 `~/ros2_ws/src`，再跑 sync。
 
 | 資料夾 | 對應電腦上的 | 哪一步做的 |
 | --- | --- | --- |
-| `r005_arm/` | `~/ros2_ws/src/r005_arm` | [09](../docs/steps/09-自己的手臂r005.md)、[10](../docs/steps/10-r005接MoveIt.md)、[11](../docs/steps/11-深度相機避障OctoMap.md) |
-| `r005_moveit_config/` | `~/ros2_ws/src/r005_moveit_config` | [10](../docs/steps/10-r005接MoveIt.md)、[11](../docs/steps/11-深度相機避障OctoMap.md) |
-| `r005_apps/` | `~/ros2_ws/src/r005_apps` | [10](../docs/steps/10-r005接MoveIt.md)、[12](../docs/steps/12-物體辨識YOLO.md) |
-| `mogi_arm_mine/` | 教材手臂裡自己寫或改過的檔 | [06](../docs/steps/06-逆運動學.md)、[07](../docs/steps/07-MoveIt.md)、[08](../docs/steps/08-pick-and-place.md)、[13](../docs/steps/13-夾力控制.md) |
+| `r005_arm/` | `~/ros2_ws/src/r005_arm` | [09](../docs/steps/09-r005-arm.md)、[10](../docs/steps/10-r005-moveit.md)、[11](../docs/steps/11-octomap.md) |
+| `r005_moveit_config/` | `~/ros2_ws/src/r005_moveit_config` | [10](../docs/steps/10-r005-moveit.md)、[11](../docs/steps/11-octomap.md) |
+| `r005_apps/` | `~/ros2_ws/src/r005_apps` | [10](../docs/steps/10-r005-moveit.md)、[12](../docs/steps/12-object-detection.md) |
+| `mogi_arm_mine/` | 教材手臂裡自己寫或改過的檔 | [06](../docs/steps/06-inverse-kinematics.md)、[07](../docs/steps/07-moveit.md)、[08](../docs/steps/08-pick-and-place.md)、[13](../docs/steps/13-grip-force.md) |
 | `bashrc_aliases.txt` | `~/.bashrc` 的綽號和環境變數 | — |
 
-還沒跑過 sync 的話，這裡只有這份說明。第一次設定見[操作手冊第 4 節](../docs/操作手冊.md)。
+還沒跑過 sync 的話，這裡只有這份說明。第一次設定見[操作手冊第 4 節](../docs/guide.md)。

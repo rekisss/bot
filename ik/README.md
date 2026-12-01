@@ -1,6 +1,6 @@
 # 兩桿手臂 IK 與動畫（2026-11-30）
 
-> 🧭 [總操作手冊](../docs/操作手冊.md) · [06 逆運動學步驟](../docs/steps/06-逆運動學.md) · [學習整理 §6 IK](../docs/notes.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../docs/guide.md) · [06 逆運動學步驟](../docs/steps/06-inverse-kinematics.md) · [學習整理 §6 IK](../docs/notes.md) · [指令網站](https://rekisss.github.io/bot/)
 
 MOGI Week 9-10 Session 4 逆運動學的前置練習。先手算兩桿平面手臂的 IK，再用 Python 驗證，最後做成動畫。
 

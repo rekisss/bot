@@ -1,11 +1,11 @@
 # 01｜環境建置（2026-09-30）
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [02 ROS 2 基礎 →](02-ROS2基礎-Week1-2.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [02 ROS 2 基礎 →](02-ros2-basics.md) · [指令網站](https://rekisss.github.io/bot/)
 
 > 💡 **白話版**
 > - **這一步在做什麼**：在 Windows 裡裝一台「小 Linux」，再裝上機器人軟體 ROS 2 和模擬器 Gazebo，讓顯示卡幫忙畫圖。
 > - **為什麼要做**：機器人軟體大多只能在 Linux 跑；之後每一步都在這個環境裡做。
-> - **看不懂先複習**：[2 電腦環境](../從零看懂.md#ch2)（完全新手從 [從零看懂](../從零看懂.md) 第 1 章開始）
+> - **看不懂先複習**：[2 電腦環境](../basics.md#ch2)（完全新手從 [從零看懂](../basics.md) 第 1 章開始）
 
 
 目標：在 Windows 11 上用 WSL2 跑 Ubuntu 24.04，裝好 ROS 2 Jazzy、Gazebo Harmonic、MoveIt 2，而且 Gazebo 要用顯示卡畫圖。
@@ -146,4 +146,4 @@ VS Code：Windows 端裝 **WSL** 擴充套件，在 Ubuntu 打 `cd ~/ros2_ws && 
 
 ---
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [02 ROS 2 基礎 →](02-ROS2基礎-Week1-2.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [02 ROS 2 基礎 →](02-ros2-basics.md) · [指令網站](https://rekisss.github.io/bot/)

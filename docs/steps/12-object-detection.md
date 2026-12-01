@@ -1,11 +1,11 @@
 # 12｜物體辨識：鏡頭找到東西 → 算出 3D 座標 → 手臂過去
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 11 深度相機避障](11-深度相機避障OctoMap.md) · [13 夾力控制 →](13-夾力控制.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 11 深度相機避障](11-octomap.md) · [13 夾力控制 →](13-grip-force.md) · [指令網站](https://rekisss.github.io/bot/)
 
 > 💡 **白話版**
 > - **這一步在做什麼**：在照片上找到物體，配上深度算出它在手臂眼中的 3D 位置，讓手臂走過去。先用顏色找，再換成 AI（YOLO）。
 > - **為什麼要做**：手臂要知道東西「在哪」才能去夾。
-> - **看不懂先複習**：[12.2 像素 → 3D](../從零看懂.md#ch12)、[4 TF](../從零看懂.md#ch4)（完全新手從 [從零看懂](../從零看懂.md) 第 1 章開始）
+> - **看不懂先複習**：[12.2 像素 → 3D](../basics.md#ch12)、[4 TF](../basics.md#ch4)（完全新手從 [從零看懂](../basics.md) 第 1 章開始）
 
 
 **過關條件**：Gazebo 裡隨便放一個紅色方塊，程式自己算出它在 `base_link` 的座標（誤差 2 cm 內），r005 的 `tool0` 移到它正上方 5 cm。
@@ -228,4 +228,4 @@ yolo detect train data=~/dataset/data.yaml model=yolo11n.pt epochs=50 imgsz=640
 
 ---
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 11 深度相機避障](11-深度相機避障OctoMap.md) · [13 夾力控制 →](13-夾力控制.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 11 深度相機避障](11-octomap.md) · [13 夾力控制 →](13-grip-force.md) · [指令網站](https://rekisss.github.io/bot/)

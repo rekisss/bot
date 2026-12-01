@@ -1,6 +1,6 @@
 # 機械手臂專題｜學習整理
 
-> 🧭 [總操作手冊](操作手冊.md) · [從零看懂](從零看懂.md) · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [學習歷程](portfolio.md) · [專題論文](thesis.md) · [IK 練習](../ik/) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](guide.md) · [從零看懂](basics.md) · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [學習歷程](portfolio.md) · [專題論文](thesis.md) · [IK 練習](../ik/) · [指令網站](https://rekisss.github.io/bot/)
 
 > 整理期間：2026-09-30 ～ 2026-10-19
 > 環境：Windows 11 + WSL2 Ubuntu 24.04、ROS 2 Jazzy、Gazebo Harmonic、MoveIt 2
@@ -323,8 +323,8 @@ robot.execute(plan_result.trajectory, controllers=[])
 
 | 階段 | 內容 | 狀態 |
 | --- | --- | --- |
-| [10](steps/10-r005接MoveIt.md) | r005_arm 接 MoveIt（單臂、JointTrajectoryController、Setup Assistant 6 軸） | **下一步** |
-| [11](steps/11-深度相機避障OctoMap.md) | RGBD 點雲 → MoveIt Perception → OctoMap，讓手臂自己繞過障礙 | 點雲會接，OctoMap 未做 |
-| [12](steps/12-物體辨識YOLO.md) | 顏色 / YOLO 辨識 → 像素 + 深度 → TF 轉到 base_link → MoveIt 走過去 | 未開始 |
-| [13](steps/13-夾力控制.md) | 手指出力 + PI 控夾力，加雜訊測試 | 未開始 |
-| [14](steps/14-觸覺夾爪與模仿學習.md) | FSR + LeRobot SO-101，有/無觸覺對照實驗；之後 r005 加夾爪、hand-eye 校正 | 模擬做完後 |
+| [10](steps/10-r005-moveit.md) | r005_arm 接 MoveIt（單臂、JointTrajectoryController、Setup Assistant 6 軸） | **下一步** |
+| [11](steps/11-octomap.md) | RGBD 點雲 → MoveIt Perception → OctoMap，讓手臂自己繞過障礙 | 點雲會接，OctoMap 未做 |
+| [12](steps/12-object-detection.md) | 顏色 / YOLO 辨識 → 像素 + 深度 → TF 轉到 base_link → MoveIt 走過去 | 未開始 |
+| [13](steps/13-grip-force.md) | 手指出力 + PI 控夾力，加雜訊測試 | 未開始 |
+| [14](steps/14-tactile-learning.md) | FSR + LeRobot SO-101，有/無觸覺對照實驗；之後 r005 加夾爪、hand-eye 校正 | 模擬做完後 |

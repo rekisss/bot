@@ -1,11 +1,11 @@
 # 03｜URDF 與 Gazebo（MOGI Week 3-4，2026-10 上旬）
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 02 ROS 2 基礎](02-ROS2基礎-Week1-2.md) · [04 Gazebo 感測器 →](04-感測器-Week5-6.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 02 ROS 2 基礎](02-ros2-basics.md) · [04 Gazebo 感測器 →](04-sensors.md) · [指令網站](https://rekisss.github.io/bot/)
 
 > 💡 **白話版**
 > - **這一步在做什麼**：用文字檔（URDF）描述一台小車的零件和輪子，放進模擬器，用鍵盤開它。
 > - **為什麼要做**：學會「描述機器人身體 → 放進模擬器 → 下指令讓它動」這整套流程，手臂也是一樣做法。
-> - **看不懂先複習**：[4 URDF 和座標](../從零看懂.md#ch4)、[5 Gazebo 和 RViz](../從零看懂.md#ch5)（完全新手從 [從零看懂](../從零看懂.md) 第 1 章開始）
+> - **看不懂先複習**：[4 URDF 和座標](../basics.md#ch4)、[5 Gazebo 和 RViz](../basics.md#ch5)（完全新手從 [從零看懂](../basics.md) 第 1 章開始）
 
 
 教材：[MOGI-ROS Week-3-4-Gazebo-basics](https://github.com/MOGI-ROS/Week-3-4-Gazebo-basics)
@@ -145,4 +145,4 @@ gz model --list                                        # Gazebo 裡有哪些模�
 
 ---
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 02 ROS 2 基礎](02-ROS2基礎-Week1-2.md) · [04 Gazebo 感測器 →](04-感測器-Week5-6.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 02 ROS 2 基礎](02-ros2-basics.md) · [04 Gazebo 感測器 →](04-sensors.md) · [指令網站](https://rekisss.github.io/bot/)

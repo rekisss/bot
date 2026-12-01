@@ -1,11 +1,11 @@
 # 07｜MoveIt 2 軌跡規劃（2026-10-15 ～ 10-17）
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 06 逆運動學 IK](06-逆運動學.md) · [08 Pick & Place 夾取放置 →](08-pick-and-place.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 06 逆運動學 IK](06-inverse-kinematics.md) · [08 Pick & Place 夾取放置 →](08-pick-and-place.md) · [指令網站](https://rekisss.github.io/bot/)
 
 > 💡 **白話版**
 > - **這一步在做什麼**：用 MoveIt 讓手臂自己規劃路線：先在 RViz 拖球，再用 Python 下座標，還加了障礙物。
 > - **為什麼要做**：不用自己算每一步怎麼動、會不會撞，交給「手臂的導航 App」。
-> - **看不懂先複習**：[9 MoveIt](../從零看懂.md#ch9)、[7 控制器](../從零看懂.md#ch7)（完全新手從 [從零看懂](../從零看懂.md) 第 1 章開始）
+> - **看不懂先複習**：[9 MoveIt](../basics.md#ch9)、[7 控制器](../basics.md#ch7)（完全新手從 [從零看懂](../basics.md) 第 1 章開始）
 
 
 **過關條件（階段 4）**：用 Python 下座標讓手臂走過去；加障礙物後 MoveIt 會拒絕穿過去。
@@ -280,4 +280,4 @@ VS Code 存檔後分頁標題的 ● 要消失；再 `source ~/.bashrc`，用 `a
 
 ---
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 06 逆運動學 IK](06-逆運動學.md) · [08 Pick & Place 夾取放置 →](08-pick-and-place.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 06 逆運動學 IK](06-inverse-kinematics.md) · [08 Pick & Place 夾取放置 →](08-pick-and-place.md) · [指令網站](https://rekisss.github.io/bot/)

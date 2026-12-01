@@ -1,11 +1,11 @@
 # 05｜模擬手臂（MOGI Week 9-10 Session 1-3，2026-10-13）
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 04 Gazebo 感測器](04-感測器-Week5-6.md) · [06 逆運動學 IK →](06-逆運動學.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 04 Gazebo 感測器](04-sensors.md) · [06 逆運動學 IK →](06-inverse-kinematics.md) · [指令網站](https://rekisss.github.io/bot/)
 
 > 💡 **白話版**
 > - **這一步在做什麼**：把教材的簡單手臂組起來，裝上 ros2_control 讓關節真的會動，再試著用夾爪夾東西。
 > - **為什麼要做**：小車換成手臂；學會控制器怎麼推動關節。
-> - **看不懂先複習**：[7 ros2_control](../從零看懂.md#ch7)、[4 URDF](../從零看懂.md#ch4)（完全新手從 [從零看懂](../從零看懂.md) 第 1 章開始）
+> - **看不懂先複習**：[7 ros2_control](../basics.md#ch7)、[4 URDF](../basics.md#ch4)（完全新手從 [從零看懂](../basics.md) 第 1 章開始）
 
 
 教材：[MOGI-ROS Week-9-10-Simple-arm](https://github.com/MOGI-ROS/Week-9-10-Simple-arm)
@@ -149,4 +149,4 @@ ros2 topic echo /contact_left_finger
 
 ---
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 04 Gazebo 感測器](04-感測器-Week5-6.md) · [06 逆運動學 IK →](06-逆運動學.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 04 Gazebo 感測器](04-sensors.md) · [06 逆運動學 IK →](06-inverse-kinematics.md) · [指令網站](https://rekisss.github.io/bot/)

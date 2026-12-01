@@ -1,11 +1,11 @@
 # 08｜Pick & Place 夾取放置（2026-10-17 ～ 10-18）
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 07 MoveIt 2 軌跡規劃](07-MoveIt.md) · [09 自己的手臂 r005_arm：SolidWorks → URDF → RViz → Gazebo 雙臂 →](09-自己的手臂r005.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 07 MoveIt 2 軌跡規劃](07-moveit.md) · [09 自己的手臂 r005_arm：SolidWorks → URDF → RViz → Gazebo 雙臂 →](09-r005-arm.md) · [指令網站](https://rekisss.github.io/bot/)
 
 > 💡 **白話版**
 > - **這一步在做什麼**：把「找方塊 → 走過去 → 夾 → 搬 → 放」寫成劇本，讓教材手臂自己做完。
 > - **為什麼要做**：把 06 的 IK 和 07 的 MoveIt 合起來，完成第一個真正有用的任務。
-> - **看不懂先複習**：[10 Pick & Place](../從零看懂.md#ch10)、[4 座標相減](../從零看懂.md#ch4)（完全新手從 [從零看懂](../從零看懂.md) 第 1 章開始）
+> - **看不懂先複習**：[10 Pick & Place](../basics.md#ch10)、[4 座標相減](../basics.md#ch4)（完全新手從 [從零看懂](../basics.md) 第 1 章開始）
 
 
 **目標**：讓教材手臂夾起桌上的 `red_box`，放到 (0.30, 0.30)。
@@ -209,4 +209,4 @@ ws && git add . && git commit -m "W3: pick and place red_box"
 
 ---
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 07 MoveIt 2 軌跡規劃](07-MoveIt.md) · [09 自己的手臂 r005_arm：SolidWorks → URDF → RViz → Gazebo 雙臂 →](09-自己的手臂r005.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 07 MoveIt 2 軌跡規劃](07-moveit.md) · [09 自己的手臂 r005_arm：SolidWorks → URDF → RViz → Gazebo 雙臂 →](09-r005-arm.md) · [指令網站](https://rekisss.github.io/bot/)

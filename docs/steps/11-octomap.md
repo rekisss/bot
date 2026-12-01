@@ -1,18 +1,18 @@
 # 11｜深度相機避障：點雲 → OctoMap → MoveIt 自己繞
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 10 r005 接 MoveIt](10-r005接MoveIt.md) · [12 物體辨識 →](12-物體辨識YOLO.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 10 r005 接 MoveIt](10-r005-moveit.md) · [12 物體辨識 →](12-object-detection.md) · [指令網站](https://rekisss.github.io/bot/)
 
 > 💡 **白話版**
 > - **這一步在做什麼**：在手臂旁架一顆深度相機，把它看到的點變成「哪裡被佔住」的方塊地圖，MoveIt 就會自己繞開。
 > - **為什麼要做**：07 是我「告訴」MoveIt 哪裡有箱子；這步改成相機「看到」就避開，才是真的會看。
-> - **看不懂先複習**：[12.1 OctoMap](../從零看懂.md#ch12)、[6 深度相機](../從零看懂.md#ch6)（完全新手從 [從零看懂](../從零看懂.md) 第 1 章開始）
+> - **看不懂先複習**：[12.1 OctoMap](../basics.md#ch12)、[6 深度相機](../basics.md#ch6)（完全新手從 [從零看懂](../basics.md) 第 1 章開始）
 
 
 **過關條件**：在 Gazebo 放一個箱子擋路，**沒有用程式加障礙物**，手臂規劃時自己繞過去。
 
 **對應專題架構第 1 環**：深度鏡頭掃描空間 → 障礙地圖（不用訓練）。
 
-**前置**：[10](10-r005接MoveIt.md) 過關（r005 + MoveIt 可以規劃）；[04](04-感測器-Week5-6.md) 做過 RGBD 點雲。
+**前置**：[10](10-r005-moveit.md) 過關（r005 + MoveIt 可以規劃）；[04](04-sensors.md) 做過 RGBD 點雲。
 
 官方參考：[MoveIt Perception Pipeline](https://moveit.picknik.ai/main/doc/examples/perception_pipeline/perception_pipeline_tutorial.html)
 
@@ -160,4 +160,4 @@ RViz 裡會長出一堆小方塊（OctoMap）。把目標拖到箱子後面 → 
 
 ---
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 10 r005 接 MoveIt](10-r005接MoveIt.md) · [12 物體辨識 →](12-物體辨識YOLO.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 10 r005 接 MoveIt](10-r005-moveit.md) · [12 物體辨識 →](12-object-detection.md) · [指令網站](https://rekisss.github.io/bot/)

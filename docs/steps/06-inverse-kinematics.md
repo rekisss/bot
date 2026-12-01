@@ -1,11 +1,11 @@
 # 06｜逆運動學 IK（2026-10-14 ～ 10-15，11-30 補做）
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 05 模擬手臂](05-模擬手臂-Week9-10.md) · [07 MoveIt 2 軌跡規劃 →](07-MoveIt.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 05 模擬手臂](05-sim-arm.md) · [07 MoveIt 2 軌跡規劃 →](07-moveit.md) · [指令網站](https://rekisss.github.io/bot/)
 
 > 💡 **白話版**
 > - **這一步在做什麼**：自己算「手尖要到這裡，每個關節要轉幾度」（逆運動學），修好 atan2 的 bug，學會判斷搆不搆得到。
 > - **為什麼要做**：MoveIt 背後就是在解這種題目；自己算過一次，才看得懂它為什麼失敗。
-> - **看不懂先複習**：[8 運動學](../從零看懂.md#ch8)（完全新手從 [從零看懂](../從零看懂.md) 第 1 章開始）
+> - **看不懂先複習**：[8 運動學](../basics.md#ch8)（完全新手從 [從零看懂](../basics.md) 第 1 章開始）
 
 
 **過關條件**：自己看懂並修好 IK 程式，手臂在 Gazebo 裡走到算出的位置；能判斷一個目標搆不搆得到。
@@ -169,4 +169,4 @@ explorer.exe .
 
 ---
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 05 模擬手臂](05-模擬手臂-Week9-10.md) · [07 MoveIt 2 軌跡規劃 →](07-MoveIt.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 05 模擬手臂](05-sim-arm.md) · [07 MoveIt 2 軌跡規劃 →](07-moveit.md) · [指令網站](https://rekisss.github.io/bot/)

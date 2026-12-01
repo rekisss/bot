@@ -1,11 +1,11 @@
 # 04｜Gazebo 感測器（MOGI Week 5-6，2026-10-12 ～ 10-13）
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 03 URDF 與 Gazebo](03-URDF與Gazebo-Week3-4.md) · [05 模擬手臂 →](05-模擬手臂-Week9-10.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 03 URDF 與 Gazebo](03-urdf-gazebo.md) · [05 模擬手臂 →](05-sim-arm.md) · [指令網站](https://rekisss.github.io/bot/)
 
 > 💡 **白話版**
 > - **這一步在做什麼**：幫小車裝上相機、IMU、深度相機，最後讓它用相機自己追紅球。
 > - **為什麼要做**：學會「加感測器三步驟」；追紅球是之後「看到物體、走過去」的前身。
-> - **看不懂先複習**：[6 感測器](../從零看懂.md#ch6)、[5 bridge](../從零看懂.md#ch5)（完全新手從 [從零看懂](../從零看懂.md) 第 1 章開始）
+> - **看不懂先複習**：[6 感測器](../basics.md#ch6)、[5 bridge](../basics.md#ch5)（完全新手從 [從零看懂](../basics.md) 第 1 章開始）
 
 
 教材：[MOGI-ROS Week-5-6-Gazebo-sensors](https://github.com/MOGI-ROS/Week-5-6-Gazebo-sensors)
@@ -143,4 +143,4 @@ OpenCV 視窗按 `q` 結束。
 
 ---
 
-> 🧭 [總操作手冊](../操作手冊.md) · [步驟總覽](README.md) · [← 03 URDF 與 Gazebo](03-URDF與Gazebo-Week3-4.md) · [05 模擬手臂 →](05-模擬手臂-Week9-10.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [步驟總覽](README.md) · [← 03 URDF 與 Gazebo](03-urdf-gazebo.md) · [05 模擬手臂 →](05-sim-arm.md) · [指令網站](https://rekisss.github.io/bot/)

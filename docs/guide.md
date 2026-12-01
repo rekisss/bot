@@ -1,12 +1,12 @@
 # 機械手臂專題｜總操作手冊
 
-> 🧭 [總操作手冊](操作手冊.md) · [從零看懂](從零看懂.md) · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [學習歷程](portfolio.md) · [專題論文](thesis.md) · [IK 練習](../ik/) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](guide.md) · [從零看懂](basics.md) · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [學習歷程](portfolio.md) · [專題論文](thesis.md) · [IK 練習](../ik/) · [指令網站](https://rekisss.github.io/bot/)
 
 最後更新：2026-12-01
 
 **這份是整個專題的入口。** 要做什麼都先看這裡：現在在哪一步、下一步點哪份文件、卡住怎麼辦、做完怎麼記錄。
 
-> 📖 **觀念忘了、或完全沒基礎**：先看 [從零看懂](從零看懂.md)。用生活比喻和圖解釋每個名詞，最後有名詞小字典和 21 題自我測驗。這份手冊只管「怎麼做」，那份管「為什麼」。
+> 📖 **觀念忘了、或完全沒基礎**：先看 [從零看懂](basics.md)。用生活比喻和圖解釋每個名詞，最後有名詞小字典和 21 題自我測驗。這份手冊只管「怎麼做」，那份管「為什麼」。
 
 ---
 
@@ -15,7 +15,7 @@
 | 項目 | 狀態 |
 | --- | --- |
 | 已完成 | 環境、ROS 2、URDF/Gazebo、感測器、教材手臂（ros2_control、IK、MoveIt、Pick & Place 誤差約 1 cm）、r005 雙臂在 Gazebo 跳舞、兩桿 IK 選解動畫 |
-| **下一步** | **[10｜r005_arm 接上 MoveIt](steps/10-r005接MoveIt.md)**：先修雙臂 launch 重複的 `robot_state_publisher` |
+| **下一步** | **[10｜r005_arm 接上 MoveIt](steps/10-r005-moveit.md)**：先修雙臂 launch 重複的 `robot_state_publisher` |
 | 之後 | 11 深度相機避障 → 12 物體辨識 → 13 夾力控制（模擬）→ 14 觸覺夾爪實機 + AI |
 | 實體 | 還沒開始，現在全部以模擬為主 |
 
@@ -27,20 +27,20 @@
 
 | # | 階段 | 過關條件 | 狀態 |
 | --- | --- | --- | --- |
-| 01 | [環境建置](steps/01-環境建置.md) | WSL2 + ROS 2 Jazzy + Gazebo，用顯示卡畫圖 | ✅ |
-| 02 | [ROS 2 基礎](steps/02-ROS2基礎-Week1-2.md) | talker/listener、一個 launch 開兩個 node | ✅ |
-| 03 | [URDF 與 Gazebo](steps/03-URDF與Gazebo-Week3-4.md) | 自己寫的小車用鍵盤在 Gazebo 開 | ✅ |
-| 04 | [感測器](steps/04-感測器-Week5-6.md) | 相機、IMU、RGBD 點雲、OpenCV 追紅球 | ✅ |
-| 05 | [模擬手臂](steps/05-模擬手臂-Week9-10.md) | 教材手臂在 Gazebo 動、會夾 | ✅ |
-| 06 | [逆運動學](steps/06-逆運動學.md) | 修好 atan2、可達性分析、兩桿 IK 選解 | ✅ |
-| 07 | [MoveIt 2](steps/07-MoveIt.md) | Python 下座標，手臂繞過障礙物 | ✅ |
+| 01 | [環境建置](steps/01-setup.md) | WSL2 + ROS 2 Jazzy + Gazebo，用顯示卡畫圖 | ✅ |
+| 02 | [ROS 2 基礎](steps/02-ros2-basics.md) | talker/listener、一個 launch 開兩個 node | ✅ |
+| 03 | [URDF 與 Gazebo](steps/03-urdf-gazebo.md) | 自己寫的小車用鍵盤在 Gazebo 開 | ✅ |
+| 04 | [感測器](steps/04-sensors.md) | 相機、IMU、RGBD 點雲、OpenCV 追紅球 | ✅ |
+| 05 | [模擬手臂](steps/05-sim-arm.md) | 教材手臂在 Gazebo 動、會夾 | ✅ |
+| 06 | [逆運動學](steps/06-inverse-kinematics.md) | 修好 atan2、可達性分析、兩桿 IK 選解 | ✅ |
+| 07 | [MoveIt 2](steps/07-moveit.md) | Python 下座標，手臂繞過障礙物 | ✅ |
 | 08 | [Pick & Place](steps/08-pick-and-place.md) | 夾起方塊放到指定位置 | ✅ |
-| 09 | [自己的手臂 r005](steps/09-自己的手臂r005.md) | SolidWorks → URDF → Gazebo 雙臂 | ✅ |
-| 10 | [r005 接 MoveIt](steps/10-r005接MoveIt.md) | 用 Python 讓 r005 走到指定座標 | ⬜ **下一步** |
-| 11 | [深度相機避障](steps/11-深度相機避障OctoMap.md) | 放箱子擋路，手臂自己繞過（沒手動加障礙物） | ⬜ |
-| 12 | [物體辨識](steps/12-物體辨識YOLO.md) | 鏡頭找到物體 → 算出 3D 座標 → 手臂走到正上方 | ⬜ |
-| 13 | [夾力控制（模擬）](steps/13-夾力控制.md) | 夾力穩在設定值，加雜訊也不抖 | ⬜ |
-| 14 | [觸覺夾爪實機 + AI](steps/14-觸覺夾爪與模仿學習.md) | 有觸覺 vs 無觸覺的成功率對照 | ⬜ |
+| 09 | [自己的手臂 r005](steps/09-r005-arm.md) | SolidWorks → URDF → Gazebo 雙臂 | ✅ |
+| 10 | [r005 接 MoveIt](steps/10-r005-moveit.md) | 用 Python 讓 r005 走到指定座標 | ⬜ **下一步** |
+| 11 | [深度相機避障](steps/11-octomap.md) | 放箱子擋路，手臂自己繞過（沒手動加障礙物） | ⬜ |
+| 12 | [物體辨識](steps/12-object-detection.md) | 鏡頭找到物體 → 算出 3D 座標 → 手臂走到正上方 | ⬜ |
+| 13 | [夾力控制（模擬）](steps/13-grip-force.md) | 夾力穩在設定值，加雜訊也不抖 | ⬜ |
+| 14 | [觸覺夾爪實機 + AI](steps/14-tactile-learning.md) | 有觸覺 vs 無觸覺的成功率對照 | ⬜ |
 
 **時間預估**（每週 6–10 小時）：10 約 1–2 週、11 約 1 週、12 約 2 週、13 約 1–2 週、14 約 6 週。
 
@@ -109,8 +109,8 @@ pkill -9 -f "gz sim"
 └── ~/bot/                         ← GitHub repo rekisss/bot（網站 + 文件 + 程式備份）
     ├── index.html                 指令網站 https://rekisss.github.io/bot/
     ├── docs/
-    │   ├── 操作手冊.md            ★ 你現在看的這份（入口：怎麼做）
-    │   ├── 從零看懂.md            ★ 複習觀念：比喻、圖、名詞字典、自我測驗
+    │   ├── guide.md            ★ 你現在看的這份（入口：怎麼做）
+    │   ├── basics.md            ★ 複習觀念：比喻、圖、名詞字典、自我測驗
     │   ├── steps/01～14           每一步的詳細步驟 + 卡關紀錄
     │   ├── notes.md               觀念整理
     │   ├── portfolio.md           學習歷程（推甄）
