@@ -155,6 +155,26 @@
 
 ---
 
+## 附錄：截圖證據
+
+全部截圖在 [`screenshots/`](screenshots/)，照階段排列：
+
+| 階段 | 截圖 | 證明什麼 |
+| --- | --- | --- |
+| 1 ROS 2 核心 | [12 topic 發送與接收](<screenshots/12_階段1_topic發送與接收.png>) | launch 一次開兩個 node，用 remap 把 topic 改名，再用 echo 驗證 |
+| 2 ROS 2 進階 | [13 service 呼叫](<screenshots/13_階段2_service呼叫成功.png>) | client 先開會一直等 server 上線，接通後算出 3 + 5 = 8 |
+| 3 URDF | [14 輪子關節滑桿](<screenshots/14_階段3_URDF輪子關節滑桿.png>) | 小車兩個 continuous 關節，用滑桿手動轉 |
+| 3 模擬 | [01 Gazebo 世界](<screenshots/01_階段3_Gazebo世界與機器人.png>)、[04 手臂夾取場景](<screenshots/04_階段3_Gazebo手臂夾取場景.png>) | 機器人進到物理模擬 |
+| 3 TF | [05 手臂座標軸](<screenshots/05_階段3_手臂TF座標軸.png>) | 每個 link 的座標系 |
+| 4 MoveIt | [06 規劃介面](<screenshots/06_階段4_MoveIt規劃介面.png>)、[07 互動標記](<screenshots/07_階段4_手臂與互動標記.png>)、[15 桌面夾取場景](<screenshots/15_階段4_Gazebo手臂桌面夾取場景.png>) | MoveIt 拖目標、pick & place 的場景 |
+| 5 深度相機 | [02 相機與點雲](<screenshots/02_階段5_RViz相機影像與點雲.png>)、[03 點雲掃出房間](<screenshots/03_階段5_RViz點雲掃出房間.png>)、[11 感測器顯示設定](<screenshots/11_RViz感測器顯示設定.png>) | RGBD 相機資料進到 RViz |
+| 8 自己的手臂 | [10 r005 模型](<screenshots/10_階段8_自己的手臂模型.png>) | SolidWorks 轉出的 URDF 在 RViz 顯示 |
+| 卡關 | [08 Fixed Frame 錯誤](<screenshots/08_卡關_FixedFrame_map不存在.png>)、[09 Description Topic](<screenshots/09_卡關_DescriptionTopic設定.png>) → [16 修好後](<screenshots/16_卡關修好後_RViz狀態OK.png>) | 錯誤 → 原因 → 解法 |
+
+r005_arm 的程式在 [`ws/r005_arm/`](../ws/r005_arm/)。
+
+---
+
 ## 附錄：相關檔案
 
 - [詳細步驟（每個階段怎麼重做）](steps/)

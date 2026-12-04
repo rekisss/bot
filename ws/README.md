@@ -12,4 +12,4 @@
 | `mogi_arm_mine/` | 教材手臂裡自己寫或改過的檔 | [06](../docs/steps/06-inverse-kinematics.md)、[07](../docs/steps/07-moveit.md)、[08](../docs/steps/08-pick-and-place.md)、[13](../docs/steps/13-grip-force.md) |
 | `bashrc_aliases.txt` | `~/.bashrc` 的綽號和環境變數 | — |
 
-還沒跑過 sync 的話，這裡只有這份說明。第一次設定見[操作手冊第 4 節](../docs/guide.md)。
+`r005_arm/` 是 2026-12-05 從電腦手動複製上來的（含 Gazebo 雙臂、ros2_control、dance 腳本）。之後改用 sync 同步，第一次設定見[操作手冊第 4 節](../docs/guide.md)。
