@@ -177,6 +177,8 @@
 | 8 解法：r005 站起來 | [25 Gazebo 與 RViz](<screenshots/25_階段8_r005站起來_Gazebo與RViz.png>)、[26 node / 控制器 / 關節介面](<screenshots/26_階段8_r005_node_控制器_關節介面.png>) | 加 `world` 固定點 + `<ros2_control>` + `gz_ros2_control` 外掛，改成單臂 `one_arm.launch.py` → 兩個控制器 active，6 個 command interface |
 | 8 下指令 | [27 手臂彎下來](<screenshots/27_階段8_r005下指令後彎下來.png>)、[28 joint_states 儀表板](<screenshots/28_階段8_joint_states儀表板.png>) | 發 6 個角度手臂就動；只給 5 個會被整包拒絕（看儀表板驗證，不靠眼睛猜） |
 | 4 MoveIt 規劃執行 | [31 拖目標](<screenshots/31_階段4_MoveIt拖目標與規劃.png>)、[32 Executed](<screenshots/32_階段4_MoveIt規劃執行成功_Executed.png>)、[33 錄影](<screenshots/33_階段4_MoveIt規劃執行_錄影.mp4>)、[34 執行後 RViz 與 Gazebo 一致](<screenshots/34_階段4_MoveIt執行後_RViz與Gazebo一致.png>) | 拖目標 → Plan → Execute，兩次都成功；KDL 數值解從目前姿勢出發，選最近的解（跟自己寫的 pick_closest 同一個想法） |
+| 步驟 10 卡關：換控制器 | [41 RViz 變白](<screenshots/41_卡關_r005換控制器後RViz變白.png>)、[42 controller_manager 等不到](<screenshots/42_卡關_config沒install_controller_manager等不到.png>) | 新增 `controllers_moveit.yaml` 後手臂變白：CMakeLists 沒 install `config/`，新檔沒被裝進 `install/`（舊檔是以前 build 留下的） |
+| 步驟 10 解法 | [43 CMakeLists 加 config](<screenshots/43_解法_CMakeLists加上config.png>)、[44 JointTrajectoryController active](<screenshots/44_解法_JointTrajectoryController_active.png>) | 加上 `config` 重新 build → arm_controller 變成 JointTrajectoryController（MoveIt 能接的那種） |
 | IK 手算 | [29 c2 與 q2](<screenshots/29_IK手算_c2與q2.jpg>)、[30 q1 與 FK 驗算](<screenshots/30_IK手算_q1與FK驗算.jpg>) | 兩桿手臂到 (1, 1)：c2 = 0 → q2 = ±90°、q1 = 0°，FK 驗算回到 (1, 1)；過程中抓到「acos 是反餘弦不是 a × cos」的誤解 |
 | 卡關 | [08 Fixed Frame 錯誤](<screenshots/08_卡關_FixedFrame_map不存在.png>)、[09 Description Topic](<screenshots/09_卡關_DescriptionTopic設定.png>) → [16 修好後](<screenshots/16_卡關修好後_RViz狀態OK.png>) | 錯誤 → 原因 → 解法 |
 

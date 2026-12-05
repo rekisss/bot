@@ -184,6 +184,14 @@
     <limit lower="-3.1416" upper="3.1416" effort="50" velocity="3.14"/>
   </joint>
 
+  <!-- ✋ 手尖：link6 法蘭盤表面，MoveIt 用它當規劃的終點 -->
+  <joint name="tool0_joint" type="fixed">
+    <parent link="link6"/>
+    <child link="tool0"/>
+    <origin xyz="0 0 0.0125" rpy="0 0 0"/>
+  </joint>
+  <link name="tool0"/>
+
   <!-- 🧠 ros2_control：哪些關節要控制、怎麼控制（命令=位置，回報=位置+速度） -->
   <ros2_control name="GazeboSimSystem" type="system">
     <hardware>
