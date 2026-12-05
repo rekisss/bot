@@ -10,6 +10,8 @@
 
 **過關條件**：用 Python 下一個座標，r005 在 Gazebo 裡走過去（RViz 和 Gazebo 同步）。
 
+> **進度（12/05）**：步驟 1–7 ✅（RViz 規劃 `ready` ↔ `home`，Gazebo 跟著走）；剩步驟 8 Python。實際做法和下面原本的規劃有幾處不同：沒有修雙臂（步驟 0），直接用單臂；`one_arm_moveit.launch.py` 用 `.replace('controllers.yaml', 'controllers_moveit.yaml')` 換控制器；tool0 = 0.0125 m；一鍵啟動用 `ros2 launch r005_moveit_config start_all.launch.py`。
+
 **為什麼先做這步**：之後的避障（11）、辨識夾取（12）都要靠 MoveIt 規劃路徑。教材手臂已經會了（[07](07-moveit.md)），這步是把同一套搬到自己的 6 軸手臂。
 
 **策略**：MoveIt 先只接**一支手臂、不加命名空間**。雙臂 + 命名空間 + MoveIt 很容易打架，等單臂跑通再說。
@@ -224,7 +226,14 @@ ros2 param set /move_group use_sim_time true                             # 終�
 
 | 症狀 | 原因 | 解法 |
 | --- | --- | --- |
-| （做的時候遇到就補上） | | |
+| r005 整支倒地（12/05） | URDF 沒有 `<ros2_control>`、底座沒鎖在 world | URDF 加 `world` + `world_joint`（fixed）、`<ros2_control>`、`gz_ros2_control` 外掛；單臂 `one_arm.launch.py` |
+| 換控制器後 RViz 手臂變白、`waiting for service /controller_manager` | CMakeLists 沒 install `config/` | `install(DIRECTORY urdf meshes launch rviz config ...)` 重新 build |
+| `START_STATE_IN_COLLISION`：`base_link - link1, link1 - link2…` | 沒按 Generate Collision Matrix（SRDF 的 `disable_collisions` = 0） | Setup Assistant 編輯 → Self-Collisions 產生 → 只勾 SRDF 重新產生 |
+| `moveit_controllers.yaml` 的 `joints: []` | 精靈漏填 | 手動填 joint1～6、加 `default: true` |
+| `joint_limits.yaml` 的 `max_acceleration: 0` | 精靈預設 | `has_acceleration_limits: true`、`max_acceleration: 3.14` |
+| `Invalid Trajectory: start point deviates … joint1` | Plan 時手臂還在動 | `trajectory_execution.allowed_start_tolerance: 0.05`；或用 Plan & Execute |
+| `waitForExecution timed out` → `CONTROL_FAILED`（控制器其實走完） | Gazebo RTF 約 63% | `allowed_execution_duration_scaling: 3.0`、`allowed_goal_duration_margin: 2.0` |
+| `Didn't receive robot state … latest received state has time 300` | move_group 用真實時間（use_sim_time 沒設或重開後消失） | `r005_moveit_config/launch/start_all.launch.py` 把 `use_sim_time: True` 寫死 |
 
 ---
 

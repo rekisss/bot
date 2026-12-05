@@ -3,7 +3,7 @@
 > 🧭 [總操作手冊](guide.md) · [從零看懂](basics.md) · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [學習歷程](portfolio.md) · [專題論文](thesis.md) · [IK 練習](../ik/) · [指令網站](https://rekisss.github.io/bot/)
 
 > 國立臺北科技大學 機電工程系 二年級
-> 記錄期間：2026 年 9 月底 ～ 10 月 19 日（持續更新中）
+> 記錄期間：2026 年 9 月底 ～ 12 月 5 日（持續更新中）
 
 ---
 
@@ -110,6 +110,46 @@
 
 ---
 
+### 第 8 階段：隔一個多月回頭複習（12/04 ～ 12/05）
+
+做到第 7 階段後我發現：學得很快，但也忘得很快。所以我用「**先猜 → 再跑 → 考自己**」的方式，拿自己以前寫的程式重新複習 ROS 2 基礎到 MoveIt，分 5 輪（紀錄在 Claude 專題的「ROS2複習紀錄」）。
+
+**誠實的成績**
+- 第 1 輪測驗只答對 **1/5**；隔天重考同樣的觀念（換成手臂的情境），那 4 題**全對**
+- 猜錯最多次的是「看不到的 link 也算」：`base_footprint`、`world`、`tool0` 我都漏數過，最後整理出規律 **joint 數 = link 數 − 1**
+- 手算 IK 時發現自己一直把 `acos` 讀成「a × cos」，其實是反餘弦（給 cos 值、求角度）
+
+**複習時順便抓到的舊 bug**
+- `publisher_param.launch.py` 放在 `launch/` 外面，從來沒被 install，一直跑不起來
+- RViz 開小車卻出現手臂：前一天留下的 `robot_state_publisher` 沒關，還在發手臂的 URDF
+- **r005 整支倒在地上**（[23](screenshots/)、[24](screenshots/)）：URDF 根本沒有 `<ros2_control>`，關節沒有馬達撐；底座也沒有鎖在 `world` 上。加上 `world` 固定點和 `<ros2_control>` 後站起來了（[25](screenshots/)）
+
+**學到**：「能跑」不代表設定是對的，有時候只是剛好有舊的東西撐著。
+
+### 第 9 階段：r005 接上 MoveIt（12/05）
+
+讓自己的 6 軸手臂也能用 MoveIt 規劃路線：
+
+1. 在 `link6` 後面加 `tool0`（手尖）。第一次從 SolidWorks 量到 16 mm，但從 STL 驗算是 12.5 mm，回頭確認才發現我量的起點不是 link6 的座標原點。**一個點的位置一定要講「相對於誰」**
+2. 控制器從 ForwardCommandController 換成 **JointTrajectoryController**：MoveIt 送的是「一整條帶時間的路線」，舊控制器只聽得懂「6 個角度」
+3. MoveIt Setup Assistant 產生 `r005_moveit_config`
+4. RViz 規劃 `ready` ↔ `home`，Gazebo 的手臂跟著走（[45](screenshots/)、[46](screenshots/)、[47 錄影](screenshots/)）
+
+**遇到的困難（每個都是讀 log 找到原因）**
+
+| 現象 | 原因 | 解法 |
+| --- | --- | --- |
+| 換控制器後 RViz 手臂變白 | CMakeLists 沒 install `config/` | 加上 `config` 重新 build |
+| `START_STATE_IN_COLLISION` | Setup Assistant 沒產生碰撞表，相鄰零件被當成撞在一起 | 編輯重跑，只產生 SRDF |
+| 規劃成功但找不到控制器 | 精靈產生的 `moveit_controllers.yaml` joints 是空的 | 手動填 joint1～6 |
+| `ABORTED: deviates … joint1` | Plan 時手臂還在動，起點過時 | 放寬起點容許度 |
+| `CONTROL_FAILED: timed out`，但控制器其實走完了 | Gazebo 只跑到真實時間的 63%，MoveIt 等不及 | 加大執行時間倍率 |
+| `Didn't receive robot state` | move_group 重開後 `use_sim_time` 變回 False | 做一鍵 `start_all.launch.py`，把時鐘設定寫死 |
+
+**學到**：一句 `fail` 看不出原因。把 log 存下來（`tee`）、照時間戳排出來，就能分辨是「規劃」還是「執行」出錯。例如 `CONTROL_FAILED` 那次，時間戳顯示 MoveIt 等了 5.1 秒就放棄，控制器其實在 6.85 秒時走完了。
+
+---
+
 ## 四、反思：我是不是太依賴 AI？
 
 10/18 完成 pick & place 之後，我發現自己雖然「會跑」，但不一定「會寫」，也不一定「會修」。誠實盤點：
@@ -147,7 +187,7 @@
 
 ## 六、接下來的目標
 
-1. 讓 r005_arm 進入 Gazebo，重跑 6 軸版的 MoveIt 設定
+1. ~~讓 r005_arm 進入 Gazebo，重跑 6 軸版的 MoveIt 設定~~ ✅ 12/05 完成；下一步用 Python 下座標讓 r005 走過去
 2. 深度相機 + OctoMap：手臂自己看到障礙物並繞開
 3. YOLO 辨識物體，把像素座標轉成手臂座標
 4. **力控**：接觸感測器 + PID 讓夾力穩定在設定值，加雜訊也不抖
