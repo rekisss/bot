@@ -4,7 +4,9 @@ ros2 launch r005_arm one_arm_moveit.launch.py
 """
 import os
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable
+from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable, DeclareLaunchArgument
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -19,6 +21,9 @@ def generate_launch_description():
         urdf = f.read().replace('$(find r005_arm)', pkg).replace('controllers.yaml', 'controllers_moveit.yaml')
 
     return LaunchDescription([
+        # rviz:=false 時不開這個 RViz（start_all 會開 MoveIt 的 RViz）
+        DeclareLaunchArgument('rviz', default_value='true'),
+
         # 讓 Gazebo 找得到 package://r005_arm/meshes/*.stl
         SetEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.dirname(pkg)),
 
@@ -48,5 +53,6 @@ def generate_launch_description():
         # 👀 RViz
         Node(package='rviz2', executable='rviz2',
              arguments=['-d', os.path.join(pkg, 'rviz', 'display.rviz')],
-             parameters=[{'use_sim_time': True}]),
+             parameters=[{'use_sim_time': True}],
+             condition=IfCondition(LaunchConfiguration('rviz'))),
     ])
