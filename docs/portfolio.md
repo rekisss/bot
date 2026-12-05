@@ -122,7 +122,7 @@
 **複習時順便抓到的舊 bug**
 - `publisher_param.launch.py` 放在 `launch/` 外面，從來沒被 install，一直跑不起來
 - RViz 開小車卻出現手臂：前一天留下的 `robot_state_publisher` 沒關，還在發手臂的 URDF
-- **r005 整支倒在地上**（[23](screenshots/)、[24](screenshots/)）：URDF 根本沒有 `<ros2_control>`，關節沒有馬達撐；底座也沒有鎖在 `world` 上。加上 `world` 固定點和 `<ros2_control>` 後站起來了（[25](screenshots/)）
+- **r005 整支倒在地上**（[23](<screenshots/23_卡關_r005雙臂沒有ros2_control倒地.png>)、[24](<screenshots/24_卡關_r005倒地特寫.png>)）：URDF 根本沒有 `<ros2_control>`，關節沒有馬達撐；底座也沒有鎖在 `world` 上。加上 `world` 固定點和 `<ros2_control>` 後站起來了（[25](<screenshots/25_階段8_r005站起來_Gazebo與RViz.png>)）
 
 **學到**：「能跑」不代表設定是對的，有時候只是剛好有舊的東西撐著。
 
@@ -133,7 +133,7 @@
 1. 在 `link6` 後面加 `tool0`（手尖）。第一次從 SolidWorks 量到 16 mm，但從 STL 驗算是 12.5 mm，回頭確認才發現我量的起點不是 link6 的座標原點。**一個點的位置一定要講「相對於誰」**
 2. 控制器從 ForwardCommandController 換成 **JointTrajectoryController**：MoveIt 送的是「一整條帶時間的路線」，舊控制器只聽得懂「6 個角度」
 3. MoveIt Setup Assistant 產生 `r005_moveit_config`
-4. RViz 規劃 `ready` ↔ `home`，Gazebo 的手臂跟著走（[45](screenshots/)、[46](screenshots/)、[47 錄影](screenshots/)）
+4. RViz 規劃 `ready` ↔ `home`，Gazebo 的手臂跟著走（[45](<screenshots/45_步驟10_r005_MoveIt走到ready_RViz與Gazebo.png>)、[46](<screenshots/46_步驟10_r005_MoveIt走回home.png>)、[47 錄影](<screenshots/47_步驟10_r005_MoveIt規劃執行_錄影.mp4>)）
 
 **遇到的困難（每個都是讀 log 找到原因）**
 
@@ -219,6 +219,7 @@
 | 4 MoveIt 規劃執行 | [31 拖目標](<screenshots/31_階段4_MoveIt拖目標與規劃.png>)、[32 Executed](<screenshots/32_階段4_MoveIt規劃執行成功_Executed.png>)、[33 錄影](<screenshots/33_階段4_MoveIt規劃執行_錄影.mp4>)、[34 執行後 RViz 與 Gazebo 一致](<screenshots/34_階段4_MoveIt執行後_RViz與Gazebo一致.png>) | 拖目標 → Plan → Execute，兩次都成功；KDL 數值解從目前姿勢出發，選最近的解（跟自己寫的 pick_closest 同一個想法） |
 | 步驟 10 卡關：換控制器 | [41 RViz 變白](<screenshots/41_卡關_r005換控制器後RViz變白.png>)、[42 controller_manager 等不到](<screenshots/42_卡關_config沒install_controller_manager等不到.png>) | 新增 `controllers_moveit.yaml` 後手臂變白：CMakeLists 沒 install `config/`，新檔沒被裝進 `install/`（舊檔是以前 build 留下的） |
 | 步驟 10 解法 | [43 CMakeLists 加 config](<screenshots/43_解法_CMakeLists加上config.png>)、[44 JointTrajectoryController active](<screenshots/44_解法_JointTrajectoryController_active.png>) | 加上 `config` 重新 build → arm_controller 變成 JointTrajectoryController（MoveIt 能接的那種） |
+| 步驟 10 ✅ r005 接上 MoveIt | [45 走到 ready](<screenshots/45_步驟10_r005_MoveIt走到ready_RViz與Gazebo.png>)、[46 走回 home](<screenshots/46_步驟10_r005_MoveIt走回home.png>)、[47 錄影](<screenshots/47_步驟10_r005_MoveIt規劃執行_錄影.mp4>) | 自己的 6 軸手臂：MoveIt 規劃 → JointTrajectoryController 執行 → Gazebo 跟著走 |
 | IK 手算 | [29 c2 與 q2](<screenshots/29_IK手算_c2與q2.jpg>)、[30 q1 與 FK 驗算](<screenshots/30_IK手算_q1與FK驗算.jpg>) | 兩桿手臂到 (1, 1)：c2 = 0 → q2 = ±90°、q1 = 0°，FK 驗算回到 (1, 1)；過程中抓到「acos 是反餘弦不是 a × cos」的誤解 |
 | 卡關 | [08 Fixed Frame 錯誤](<screenshots/08_卡關_FixedFrame_map不存在.png>)、[09 Description Topic](<screenshots/09_卡關_DescriptionTopic設定.png>) → [16 修好後](<screenshots/16_卡關修好後_RViz狀態OK.png>) | 錯誤 → 原因 → 解法 |
 
