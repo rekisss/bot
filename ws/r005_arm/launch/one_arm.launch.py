@@ -1,0 +1,52 @@
+"""一支 r005 手臂：Gazebo + ros2_control + RViz
+
+ros2 launch r005_arm one_arm.launch.py
+"""
+import os
+from launch import LaunchDescription
+from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+from ament_index_python.packages import get_package_share_directory
+
+
+def generate_launch_description():
+    pkg = get_package_share_directory('r005_arm')
+
+    # 讀 URDF，把 $(find r005_arm) 換成真的路徑（gz_ros2_control 才找得到 controllers.yaml）
+    with open(os.path.join(pkg, 'urdf', 'r005_arm.urdf')) as f:
+        urdf = f.read().replace('$(find r005_arm)', pkg)
+
+    return LaunchDescription([
+        # 讓 Gazebo 找得到 package://r005_arm/meshes/*.stl
+        SetEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.dirname(pkg)),
+
+        # 🌍 Gazebo（-r = 一開就開始跑）
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(
+                get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')),
+            launch_arguments={'gz_args': 'empty.sdf -r'}.items()),
+
+        # ⏰ Gazebo 的時間 → ROS
+        Node(package='ros_gz_bridge', executable='parameter_bridge',
+             arguments=['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock']),
+
+        # 📢 唯一一個 robot_state_publisher：發 /robot_description 和 TF
+        Node(package='robot_state_publisher', executable='robot_state_publisher',
+             parameters=[{'robot_description': ParameterValue(urdf, value_type=str),
+                          'use_sim_time': True}]),
+
+        # 🤖 把手臂放進 Gazebo
+        Node(package='ros_gz_sim', executable='create',
+             arguments=['-topic', '/robot_description', '-name', 'r005']),
+
+        # 🧠 啟動兩個控制器：回報員 + 執行者
+        Node(package='controller_manager', executable='spawner',
+             arguments=['joint_state_broadcaster', 'arm_controller']),
+
+        # 👀 RViz
+        Node(package='rviz2', executable='rviz2',
+             arguments=['-d', os.path.join(pkg, 'rviz', 'display.rviz')],
+             parameters=[{'use_sim_time': True}]),
+    ])

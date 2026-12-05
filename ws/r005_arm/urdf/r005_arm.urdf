@@ -1,6 +1,15 @@
 <?xml version="1.0"?>
 <robot name="r005_arm">
 
+  <!-- 🔩 把底座鎖在地上：world 是看不到的 frame，用 fixed joint 跟 base_link 焊死 -->
+  <link name="world"/>
+  <joint name="world_joint" type="fixed">
+    <parent link="world"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+
   <!-- R005_BASE -->
   <link name="base_link">
     <inertial>
@@ -174,5 +183,50 @@
     <axis xyz="0 0 1"/>
     <limit lower="-3.1416" upper="3.1416" effort="50" velocity="3.14"/>
   </joint>
+
+  <!-- 🧠 ros2_control：哪些關節要控制、怎麼控制（命令=位置，回報=位置+速度） -->
+  <ros2_control name="GazeboSimSystem" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+    <joint name="joint1">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="joint2">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="joint3">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="joint4">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="joint5">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="joint6">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+
+  <!-- 🔌 Gazebo 外掛：在模擬裡開 controller_manager，讀 controllers.yaml -->
+  <!--    $(find r005_arm) 會在 launch 檔裡被換成套件的真實路徑 -->
+  <gazebo>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find r005_arm)/config/controllers.yaml</parameters>
+    </plugin>
+  </gazebo>
 
 </robot>

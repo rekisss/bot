@@ -171,6 +171,10 @@
 | 5 OpenCV | [21 追紅球](<screenshots/21_階段5_OpenCV追紅球.png>)、[22 錄影](<screenshots/22_階段5_OpenCV追紅球_錄影.mp4>) | 挑紅色 → 找輪廓 → 算中心 → 依位置左右轉追球；拖動紅球，車子會轉頭追 |
 | 5 深度相機 | [02 相機與點雲](<screenshots/02_階段5_RViz相機影像與點雲.png>)、[03 點雲掃出房間](<screenshots/03_階段5_RViz點雲掃出房間.png>)、[11 感測器顯示設定](<screenshots/11_RViz感測器顯示設定.png>) | RGBD 相機資料進到 RViz |
 | 8 自己的手臂 | [10 r005 模型](<screenshots/10_階段8_自己的手臂模型.png>) | SolidWorks 轉出的 URDF 在 RViz 顯示 |
+| 8 卡關：r005 倒地 | [23 雙臂倒地](<screenshots/23_卡關_r005雙臂沒有ros2_control倒地.png>)、[24 倒地特寫](<screenshots/24_卡關_r005倒地特寫.png>) | URDF 沒有 `<ros2_control>`（關節沒馬達撐）+ 底座沒鎖在 `world` 上 → 整支躺平 |
+| 8 解法：r005 站起來 | [25 Gazebo 與 RViz](<screenshots/25_階段8_r005站起來_Gazebo與RViz.png>)、[26 node / 控制器 / 關節介面](<screenshots/26_階段8_r005_node_控制器_關節介面.png>) | 加 `world` 固定點 + `<ros2_control>` + `gz_ros2_control` 外掛，改成單臂 `one_arm.launch.py` → 兩個控制器 active，6 個 command interface |
+| 8 下指令 | [27 手臂彎下來](<screenshots/27_階段8_r005下指令後彎下來.png>)、[28 joint_states 儀表板](<screenshots/28_階段8_joint_states儀表板.png>) | 發 6 個角度手臂就動；只給 5 個會被整包拒絕（看儀表板驗證，不靠眼睛猜） |
+| IK 手算 | [29 c2 與 q2](<screenshots/29_IK手算_c2與q2.jpg>)、[30 q1 與 FK 驗算](<screenshots/30_IK手算_q1與FK驗算.jpg>) | 兩桿手臂到 (1, 1)：c2 = 0 → q2 = ±90°、q1 = 0°，FK 驗算回到 (1, 1)；過程中抓到「acos 是反餘弦不是 a × cos」的誤解 |
 | 卡關 | [08 Fixed Frame 錯誤](<screenshots/08_卡關_FixedFrame_map不存在.png>)、[09 Description Topic](<screenshots/09_卡關_DescriptionTopic設定.png>) → [16 修好後](<screenshots/16_卡關修好後_RViz狀態OK.png>) | 錯誤 → 原因 → 解法 |
 
 r005_arm 的程式在 [`ws/r005_arm/`](../ws/r005_arm/)。
