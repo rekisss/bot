@@ -152,7 +152,7 @@
 
 **為什麼做**：r005 接上 MoveIt 之後，手臂都在電腦螢幕裡動。工廠裡的手臂旁邊都有一台「示教器（teach pendant）」：拿在手上，看得到手臂狀態，能點動、能急停。我想自己做一台縮小版：ESP32-S3 + 4 吋觸控螢幕，用 Wi-Fi 接 ROS 2。它跟主線（10–14）平行，但用到的 **FK、座標轉換、MoveIt action** 全都是主線的觀念，等於換個方式再練一次。
 
-完整做法與接線在 [步驟 15](steps/15-teach-pendant.md)，程式在 [`ws/pendant/`](../ws/pendant/)。
+完整做法與接線在 [步驟 15](steps/15-teach-pendant.md)，每支腳的用途整理成 [ESP32-S3 腳位圖解](https://rekisss.github.io/bot/docs/esp32-pinout.html)，程式在 [`ws/pendant/`](../ws/pendant/)。
 
 #### 10-1 硬體：買料、接線、讓螢幕亮
 

@@ -8,6 +8,7 @@
 
 > 給「完全沒碰過」的自己看：照順序做就能跑起來。卡住先看最後的「卡關紀錄」。
 > 程式檔：[`ws/pendant/pendant.ino`](../../ws/pendant/pendant.ino)、[`ws/pendant/pendant_bridge.py`](../../ws/pendant/pendant_bridge.py)（電腦上在 WSL `~/pendant/`）
+> 🔌 **ESP32-S3 每支腳的圖解（點一下看能不能接）**：[https://rekisss.github.io/bot/docs/esp32-pinout.html](https://rekisss.github.io/bot/docs/esp32-pinout.html)（原始檔 [`docs/esp32-pinout.html`](../esp32-pinout.html)）
 > 學習過程（為什麼這樣設計、卡在哪）：[學習歷程第 10 階段](../portfolio.md#第-10-階段示教器1206--1207)
 
 ---
