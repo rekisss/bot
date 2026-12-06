@@ -23,8 +23,9 @@ ROS 2 Jazzy / Gazebo Harmonic / MoveIt 專題的複習網站：
 | **[從零看懂](docs/basics.md)** | **複習入口**：整個專題的大圖、每個名詞的生活比喻、名詞小字典、21 題自我測驗 |
 | **[總操作手冊](docs/guide.md)** | **入口**：全部路線 01–14、每天開工收工流程、萬用急救、出問題後怎麼更新步驟 |
 | [學習整理](docs/notes.md) | ROS 2、URDF/TF、Gazebo 感測器、ros2_control、逆運動學、MoveIt、CAD 轉 URDF、AI 訓練路線、除錯方法的觀念筆記 |
-| [學習歷程](docs/portfolio.md) | 從環境建置到 pick & place 的時間軸、遇到的困難、反思與能力成長 |
+| [學習歷程](docs/portfolio.md) | 從環境建置到 pick & place、r005 接 MoveIt、示教器的時間軸、遇到的困難、反思與能力成長 |
 | [詳細步驟（01～14）](docs/steps/) | 01–09 已完成、可照著重做；10–14 是接下來要做的（r005 MoveIt、避障、辨識、夾力、觸覺 AI） |
+| [15 示教器（延伸）](docs/steps/15-teach-pendant.md) | ESP32-S3 觸控小螢幕用 Wi-Fi 接 ROS 2：3D 手臂、關節、相機、從螢幕叫 MoveIt 規劃與執行 |
 | [程式備份 ws/](ws/) | 電腦上 `~/ros2_ws/src` 自己寫的程式，用 `tools/sync.sh` 一鍵同步 |
 | [兩桿 IK 與動畫](ik/) | 11/30：IK 的 Python 驗證、多組解選擇、動畫 GIF、卡關紀錄 |
 | [專題論文（期中草稿）](docs/thesis.md) | 摘要、系統架構、研究方法、目前實驗結果、討論與未來工作 |

@@ -10,6 +10,7 @@
 | `r005_moveit_config/` | `~/ros2_ws/src/r005_moveit_config` | [10](../docs/steps/10-r005-moveit.md)、[11](../docs/steps/11-octomap.md) |
 | `r005_apps/` | `~/ros2_ws/src/r005_apps` | [10](../docs/steps/10-r005-moveit.md)、[12](../docs/steps/12-object-detection.md) |
 | `mogi_arm_mine/` | 教材手臂裡自己寫或改過的檔 | [06](../docs/steps/06-inverse-kinematics.md)、[07](../docs/steps/07-moveit.md)、[08](../docs/steps/08-pick-and-place.md)、[13](../docs/steps/13-grip-force.md) |
+| `pendant/` | WSL `~/pendant/`（bridge）＋ Arduino 草稿碼（ESP32 韌體），**手動複製，不經 sync** | [15](../docs/steps/15-teach-pendant.md) |
 | `bashrc_aliases.txt` | `~/.bashrc` 的綽號和環境變數 | — |
 
 `r005_arm/` 是 2026-12-05 從電腦手動複製上來的（含 Gazebo 雙臂、ros2_control、dance 腳本）。之後改用 sync 同步，第一次設定見[操作手冊第 4 節](../docs/guide.md)。
