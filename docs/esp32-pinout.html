@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32-S3 腳位圖解</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a friendly lab bench card, plain words, no jargon left unexplained
+   IDEA: the board's own silkscreen plate, a datasheet you can tap
+   PICTURE: the dev board drawn large, every pin a colored tag you can press
+   COLOUR and TYPE: soldermask green field, white silkscreen, copper accent; Noto Sans TC + JetBrains Mono for pin names
+   LAYOUT: board left, pin card right (stacks on phone), then concepts, recipes, full table */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f7f4,#0e1412);--card:light-dark(#fff,#16201c);--ink:light-dark(#16211c,#e6ece8);--mut:light-dark(#5b6b63,#9fb0a7);--line:light-dark(#dfe5e1,#26332d);
+--pcb:#0f4d3a;--pcb2:#0b3d2e;--silk:#f2f5f0;--cu:#d98a3d;
+--ok:light-dark(#1f9d55,#3fcf7f);--warn:light-dark(#c98a00,#f2b632);--bad:light-dark(#d23b3b,#ff6b6b);--pwr:light-dark(#c0392b,#ff8a7a);--gnd:light-dark(#4a4f55,#9aa3ab);--sys:light-dark(#7a5bd6,#a98cff);--mine:light-dark(#0b7bd6,#59b4ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{line-height:1.15;text-wrap:balance;margin:0 0 .5em}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:18px}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace}code{font-size:.92em;background:var(--line);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}html{scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0!important;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.hero{background:var(--pcb);color:var(--silk)}
+.hero h1{font-size:clamp(30px,4.4vw,48px);margin-bottom:.3em}
+.hero p{max-width:68ch;margin:0;color:#cfe3d8}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.nav a{color:var(--silk);text-decoration:none;border:1px solid #ffffff40;border-radius:999px;padding:6px 14px;font-size:14px}
+.nav a:hover{background:#ffffff1a}
+</style>
+<header class="band hero"><div class="wrap">
+<h1>ESP32-S3 腳位圖解：點一下就知道能不能接</h1>
+<p>以你手上的 <b>ESP32-S3-N16R8</b> 開發板（DevKitC-1 排法，左右各 22 支腳）為準。綠色放心接、黃色要小心、紅色別碰。點任何一支腳，右邊（手機在下面）會跟你說它是什麼、能做什麼、會踩什麼雷。</p>
+<nav class="nav"><a href="#board">腳位圖</a><a href="#basics">先懂 8 件事</a><a href="#recipes">要接什麼用哪支</a><a href="#mistakes">你踩過的雷</a><a href="#table">完整對照表</a></nav>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chip{font:inherit;font-size:14px;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.chip i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.chip[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.chip:focus-visible,.pin:focus-visible{outline:3px solid var(--mine);outline-offset:2px}
+.figbox{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px}
+#boardsvg{width:100%;height:auto;display:block}
+.pin{cursor:pointer}.pin .tag{transition:opacity .15s}.pin.dim{opacity:.18}
+.pin.sel .tag{stroke:var(--ink);stroke-width:2.5}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;position:sticky;top:16px}
+@media(max-width:860px){.panel{position:static}}
+.panel .big{font:700 34px/1 "JetBrains Mono",monospace;margin:0 0 6px}
+.badge{display:inline-block;font-size:13px;font-weight:700;color:#fff;border-radius:6px;padding:2px 10px;margin:0 6px 6px 0}
+.panel dl{margin:14px 0 0;display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:8px 12px}
+.panel dt{color:var(--mut);font-size:14px}.panel dd{margin:0}
+.panel .tip{margin-top:14px;padding:12px 14px;border-radius:10px;background:light-dark(#fff7e6,#2a2414);border-left:4px solid var(--warn);font-size:15px}
+.panel .tip.ok{background:light-dark(#eaf7ef,#13261c);border-color:var(--ok)}
+.panel .tip.bad{background:light-dark(#fdecec,#2c1616);border-color:var(--bad)}
+.hint{color:var(--mut);font-size:14px;margin:10px 4px 0}
+</style>
+<section class="band" id="board"><div class="wrap">
+<h2>腳位圖</h2>
+<div class="chips" id="chips"></div>
+<div class="main">
+ <div class="figbox"><svg id="boardsvg" viewBox="0 0 520 840" role="img" aria-label="ESP32-S3 開發板腳位圖"></svg>
+ <p class="hint">板子方向：天線（金屬罩）朝上、USB 朝下，跟你麵包板上的擺法一樣。腳旁邊的藍點 = 你示教器現在有接的腳。</p></div>
+ <aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+</div></section>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.box h3{display:flex;gap:10px;align-items:baseline}.box h3 span{color:var(--cu);font-family:"JetBrains Mono",monospace}
+.box p{margin:.3em 0}.alt{background:light-dark(#eef3ef,#121a17)}
+</style>
+<section class="band alt" id="basics"><div class="wrap">
+<h2>接線前先懂 8 件事</h2>
+<div class="grid">
+<div class="box"><h3><span>1</span>GPIO 是什麼</h3><p>General Purpose Input/Output，「通用輸入輸出腳」。程式可以叫它<b>輸出</b>（給 3.3 V 或 0 V，例如點 LED），或<b>輸入</b>（讀外面是高還是低，例如按鈕）。腳位編號看板子上印的數字，程式裡寫的也是這個數字。</p></div>
+<div class="box"><h3><span>2</span>只吃 3.3 V，不吃 5 V</h3><p>ESP32 的腳最高 3.3 V。把 5 V 的訊號直接接進來可能燒壞。5 V 的感測器要經過<b>電平轉換</b>或電阻分壓。板子上的「5V」腳是<b>電源</b>，不是訊號腳。</p></div>
+<div class="box"><h3><span>3</span>每支腳能給的電流很小</h3><p>一支腳建議不超過 <b>20 mA</b>（極限約 40 mA）。一顆 LED 要串電阻；馬達、繼電器、蜂鳴器<b>絕對不能直接接</b>，要用電晶體或驅動板。</p></div>
+<div class="box"><h3><span>4</span>功能可以「搬家」</h3><p>S3 有一個 GPIO 矩陣：SPI、I²C、UART、PWM 幾乎可以放在<b>任何一支能用的腳</b>。所以你的觸控才能從共用匯流排搬到 15/16/17/18。只有 ADC（類比讀取）、觸摸感應、USB 這些是固定腳。</p></div>
+<div class="box"><h3><span>5</span>開機腳（strapping pin）</h3><p>GPIO <b>0、3、45、46</b> 在開機那一瞬間的電位會決定晶片要「正常開機」還是「進下載模式」等等。接東西上去，開機時可能被拉錯 → 板子卡住。能不用就不用。</p></div>
+<div class="box"><h3><span>6</span>類比讀取 ADC 分兩組</h3><p>GPIO 1–10 是 <b>ADC1</b>，隨時能用。GPIO 11–20 是 <b>ADC2</b>，<b>Wi-Fi 開著時不能用</b>（被 Wi-Fi 佔用）。你的示教器一直開 Wi-Fi，所以電位器、搖桿要接 1–10。</p></div>
+<div class="box"><h3><span>7</span>PSRAM 吃掉 35、36、37</h3><p>N16R8 的「R8」= 8 MB 的 Octal PSRAM，要用 8 條線跟晶片溝通，其中 3 條就是 GPIO 35/36/37。板子上有印，但<b>接了會讓記憶體出錯</b>，當作不存在。</p></div>
+<div class="box"><h3><span>8</span>上拉、下拉與浮接</h3><p>腳設成輸入卻什麼都沒接 = <b>浮接</b>，讀到的值會亂跳。按鈕常用 <code>INPUT_PULLUP</code>：內部電阻把腳拉到高，按下接 GND 變低。所以「按下 = LOW」是正常的。</p></div>
+</div>
+</div></section>
+
+<style>
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mut);font-weight:500;background:light-dark(#f0f3f1,#1b2622)}
+td .mono{white-space:nowrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+</style>
+<section class="band" id="recipes"><div class="wrap">
+<h2>要接什麼，用哪幾支</h2>
+<p style="color:var(--mut);margin-top:0">都是「綠色腳」裡挑的建議，不是唯一答案。Arduino 預設值寫在括號裡，照著接就不用改程式。</p>
+<div class="scroll"><table class="stack"><thead><tr><th>要接的東西</th><th>建議腳位</th><th>為什麼</th></tr></thead><tbody id="rec"></tbody></table></div>
+</div></section>
+
+<section class="band alt" id="mistakes"><div class="wrap">
+<h2>你做示教器時踩過的雷</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>現象</th><th>跟哪支腳有關</th><th>原因</th><th>下次怎麼避免</th></tr></thead><tbody id="mis"></tbody></table></div>
+</div></section>
+
+<section class="band" id="table"><div class="wrap">
+<h2>完整對照表（44 支腳）</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>位置</th><th>名稱</th><th>等級</th><th>能做什麼</th><th>一句話</th></tr></thead><tbody id="all"></tbody></table></div>
+<p style="color:var(--mut);font-size:14px">資料來源：Espressif〈ESP32-S3-DevKitC-1 使用指南〉腳位表與 ESP32-S3 Datasheet。山寨板的板載 RGB 燈可能在 GPIO48（v1.0 排法）或 GPIO38（v1.1），請看板子背面或實測。</p>
+</div></section>
+
+<script>
+{
+const C={ok:'var(--ok)',warn:'var(--warn)',bad:'var(--bad)',pwr:'var(--pwr)',gnd:'var(--gnd)',sys:'var(--sys)'};
+const LBL={ok:'放心用',warn:'小心用',bad:'不能用',pwr:'電源',gnd:'接地',sys:'系統腳'};
+const MINE={8:'螢幕 DC',9:'螢幕 RST',10:'螢幕 CS',11:'螢幕 MOSI(SDA)',12:'螢幕 SCK',15:'觸控 T_CLK',16:'觸控 T_DIN',17:'觸控 T_DO',18:'觸控 T_CS',7:'觸控 T_IRQ（有接但沒用）'};
+// [label, gpio|null, class, funcs, plain explanation, tip, tipClass]
+const ADC=g=>g>=1&&g<=10?`ADC1_CH${g-1}`:(g>=11&&g<=20?`ADC2_CH${g-11}（Wi-Fi 時不能用）`:'');
+const TOUCH=g=>g>=1&&g<=14?`觸摸 TOUCH${g}`:'';
+const gp=(g,extra,expl,tip,tc,cls)=>[`${g}`,g,cls||'ok',[ADC(g),TOUCH(g),...(extra||[])].filter(Boolean),expl||'一般用途腳。可以當數位輸入輸出、PWM，也可以搬 SPI / I²C / UART 過來。',tip||'放心接，最好用的那一種腳。',tc||'ok'];
+const L=[
+['3V3',null,'pwr',['3.3 V 電源輸出'],'板子上的穩壓器把 USB 的 5 V 降成 3.3 V，從這裡輸出。給感測器、螢幕的邏輯電源用。','總共大約只能分出幾百 mA，接太多東西會掉電（你的螢幕閃爍就是 3.3 V 掉下去）。','warn'],
+['3V3',null,'pwr',['3.3 V 電源輸出'],'跟上一支一樣，是同一個 3.3 V，只是多給一個孔方便接。','不要把外部電源接到 3V3 又同時插 USB，兩個電源會打架。','warn'],
+['RST',null,'sys',['EN 重開機'],'Enable 腳。拉到 GND 晶片就停住，放開就重新開機。板子上的 RST 按鈕就是接這支。','不要接任何東西。要遠端重開機才會用到。','warn'],
+gp(4),gp(5),gp(6),gp(7,[],'一般用途腳，還有 ADC1 和觸摸。'),
+gp(15,['32 kHz 外部晶振 XTAL_P'],'一般用途腳。晶片有個選配的 32 kHz 低速晶振可以接在 15/16，但開發板沒裝，所以能自由用。'),
+gp(16,['32 kHz 外部晶振 XTAL_N'],'同 15，開發板沒裝晶振，可以自由用。'),
+gp(17),gp(18),
+gp(8,['Arduino 預設 I²C SDA'],'一般用途腳。Arduino 的 <code>Wire</code> 預設把 I²C 資料線 SDA 放在這裡。'),
+['3',3,'warn',['ADC1_CH2','觸摸 TOUCH3','開機腳：JTAG 訊號來源'],'開機腳。開機時的電位決定 JTAG 除錯要走 USB 還是外部腳位。平常不影響開機成功。','比 0、45、46 安全，真的沒腳了可以用，但別接會在開機時把它拉高或拉低的東西。','warn'],
+['46',46,'warn',['開機腳：開機模式 / ROM 訊息'],'開機腳。跟 GPIO0 一起決定開機模式，也控制開機時要不要印 ROM 訊息。沒有 ADC。','能不用就不用。開機時如果被拉高，配合 GPIO0 可能進不了正常模式。','bad'],
+gp(9,['Arduino 預設 I²C SCL'],'一般用途腳。Arduino 的 <code>Wire</code> 預設把 I²C 時脈線 SCL 放在這裡。'),
+gp(10,['Arduino 預設 SPI SS/CS'],'一般用途腳。Arduino 預設 SPI 的片選 CS。'),
+gp(11,['Arduino 預設 SPI MOSI'],'一般用途腳。Arduino 預設 SPI 的 MOSI（主機送出資料）。'),
+gp(12,['Arduino 預設 SPI SCK'],'一般用途腳。Arduino 預設 SPI 的時脈 SCK。'),
+gp(13,['Arduino 預設 SPI MISO'],'一般用途腳。Arduino 預設 SPI 的 MISO（主機讀入資料）。'),
+gp(14),
+['5V',null,'pwr',['5 V 電源（USB 直通）'],'接 USB 時，這裡就是 USB 的 5 V。也可以反過來從這裡餵 5 V 給板子。','只能當電源，不能當訊號接到 GPIO。螢幕背光要亮一點可以吃這裡的 5 V（模組有自己的穩壓才行）。','warn'],
+['GND',null,'gnd',['接地 0 V'],'所有電路的共同參考點。任何模組都要跟 ESP32 共地，訊號才看得懂。','外接電源（例如馬達電源）時，記得把它的 GND 也接到這裡。','ok']
+];
+const R=[
+['GND',null,'gnd',['接地 0 V'],'接地。左右兩排各有幾支，都是同一個 GND。','哪支方便接哪支。','ok'],
+['TX',43,'sys',['UART0 TX'],'UART0 的傳送腳。接「COM」那個 USB 孔時，序列埠監控視窗的資料就是從這裡出去。','當一般 GPIO 用的話序列埠就壞了；除非你知道自己在做什麼，否則不接。','warn'],
+['RX',44,'sys',['UART0 RX'],'UART0 的接收腳。電腦透過 USB 轉序列晶片送資料進來就是走這裡。','同 TX，留給序列埠。','warn'],
+gp(1),gp(2),
+['42',42,'ok',['JTAG MTMS'],'JTAG 除錯介面的一支腳。你不用外接 JTAG 除錯器，所以當一般 GPIO 用就好。沒有 ADC。','放心用（沒用 JTAG 的話）。','ok'],
+['41',41,'ok',['JTAG MTDI'],'JTAG 除錯腳，同 42，可以當一般 GPIO。','放心用（沒用 JTAG 的話）。','ok'],
+['40',40,'ok',['JTAG MTDO'],'JTAG 除錯腳，同 42，可以當一般 GPIO。','放心用（沒用 JTAG 的話）。','ok'],
+['39',39,'ok',['JTAG MTCK'],'JTAG 除錯腳，同 42，可以當一般 GPIO。','放心用（沒用 JTAG 的話）。','ok'],
+['38',38,'ok',['可能接板載 RGB 燈（v1.1）'],'一般用途腳。官方 v1.1 版把板子上的彩色 LED 接在這裡。','可以用，但如果你的板子燈接在這支，輸出時燈會跟著亂閃。','ok'],
+['37',37,'bad',['被 Octal PSRAM 佔用'],'N16R8 的 8 MB PSRAM 用 8 條線傳資料，這支是其中一條。','不能接。接了 PSRAM 會出錯，3D 畫面用的大記憶體就壞了。','bad'],
+['36',36,'bad',['被 Octal PSRAM 佔用'],'同 37，PSRAM 的資料線。','不能接。','bad'],
+['35',35,'bad',['被 Octal PSRAM 佔用'],'同 37，PSRAM 的資料線。','不能接。','bad'],
+['0',0,'bad',['開機腳：BOOT 按鈕'],'最重要的開機腳。開機時是 LOW → 進下載模式（等你燒程式）；是 HIGH → 正常跑程式。板子上的 BOOT 按鈕就是把它接 GND。','不要接東西！你遇過的 <code>waiting for download</code> 就是長紅線碰到這支。','bad'],
+['45',45,'bad',['開機腳：Flash 電壓 VDD_SPI'],'開機時決定 Flash 用 3.3 V 還是 1.8 V。N16R8 要 3.3 V，開機時被拉高會選錯電壓 → 讀不到 Flash。','不要接。','bad'],
+['48',48,'ok',['可能接板載 RGB 燈（v1.0）'],'一般用途腳。舊版（v1.0）和很多山寨板把彩色 LED 接在這裡。沒有 ADC。','可以用，注意 RGB 燈會跟著動。','ok'],
+['47',47,'ok',['一般 GPIO'],'一般用途腳，沒有 ADC 和觸摸。','放心用。','ok'],
+['21',21,'ok',['一般 GPIO'],'一般用途腳，沒有 ADC 和觸摸。','放心用，數位輸入輸出、PWM、搬 SPI/I²C 都行。','ok'],
+['20',20,'warn',['USB D+','ADC2_CH9'],'接到「USB」那個孔的 D+ 資料線。你用 USB CDC 燒程式、看序列埠時就是走這裡。','如果你從「USB」孔燒程式，這支一接東西就會斷線。不要用。','bad'],
+['19',19,'warn',['USB D−','ADC2_CH8'],'接到「USB」那個孔的 D− 資料線，跟 20 是一對。','同 20，不要用。','bad'],
+['GND',null,'gnd',['接地 0 V'],'接地。','哪支方便接哪支。','ok'],
+['GND',null,'gnd',['接地 0 V'],'接地。','哪支方便接哪支。','ok']
+];
+const ALL=[...L.map((p,i)=>({p,side:'左',n:i+1})),...R.map((p,i)=>({p,side:'右',n:i+1}))];
+const svg=document.getElementById('boardsvg'),panel=document.getElementById('panel');
+let filter='all',sel=ALL.findIndex(x=>x.p[1]===0);
+const esc=s=>String(s);
+function pinSvg(x,i,left){
+ const [lab,g,cls]=x.p,y=110+i*30,col=C[cls],tx=left?150:370,anchor=left?'end':'start';
+ const tagX=left?18:384,tagW=118;
+ const mine=g!=null&&MINE[g];
+ return `<g class="pin" tabindex="0" role="button" data-i="${ALL.indexOf(x)}" aria-label="${lab} ${LBL[cls]}">
+ <rect class="tag" x="${tagX}" y="${y-12}" width="${tagW}" height="24" rx="6" fill="${col}"/>
+ <text x="${tagX+tagW/2}" y="${y+5}" text-anchor="middle" fill="#fff" font-family="JetBrains Mono, ui-monospace, monospace" font-weight="700" font-size="14">${g!=null&&/^\d+$/.test(lab)?'GPIO'+lab:lab+(g!=null?' ('+g+')':'')}</text>
+ <line x1="${left?tagX+tagW:tagX}" y1="${y}" x2="${left?171:349}" y2="${y}" stroke="${col}" stroke-width="2"/>
+ <circle cx="${left?180:340}" cy="${y}" r="7" fill="#d9b56a" stroke="#8a6a2a" stroke-width="2"/>
+ ${mine?`<circle cx="${left?tagX-8:tagX+tagW+8}" cy="${y}" r="5" fill="var(--mine)"/>`:''}
+ </g>`;
+}
+function drawBoard(){
+ let s=`<defs><linearGradient id="pg" x1="0" x2="1"><stop offset="0" stop-color="#11583f"/><stop offset="1" stop-color="#0b3d2e"/></linearGradient></defs>
+ <rect x="166" y="20" width="188" height="790" rx="14" fill="url(#pg)"/>
+ <rect x="166" y="20" width="188" height="790" rx="14" fill="none" stroke="#ffffff22"/>
+ <rect x="196" y="36" width="128" height="200" rx="6" fill="#c9ccd1" stroke="#8d939a"/>
+ <rect x="196" y="36" width="128" height="40" fill="#1d2430"/>
+ <path d="M206 46h20v12h14v-12h14v12h14v-12h20" stroke="#d9b56a" stroke-width="3" fill="none"/>
+ <text x="260" y="140" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="13" fill="#3a4048" font-weight="700">ESP32-S3</text>
+ <text x="260" y="160" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" fill="#3a4048">WROOM-1</text>
+ <text x="260" y="180" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" fill="#3a4048">N16R8</text>
+ <text x="260" y="98" text-anchor="middle" font-size="11" fill="#c9ccd1">天線</text>
+ <rect x="236" y="300" width="48" height="30" rx="4" fill="#1b1f24"/><text x="260" y="350" text-anchor="middle" font-size="12" fill="#cfe3d8">USB 轉序列</text>
+ <rect x="252" y="400" width="16" height="16" rx="3" fill="#fff" opacity=".9"/><text x="260" y="436" text-anchor="middle" font-size="12" fill="#cfe3d8">RGB 燈</text>
+ <rect x="196" y="640" width="34" height="22" rx="4" fill="#2a2f36"/><circle cx="213" cy="651" r="6" fill="#8a8f96"/><text x="213" y="680" text-anchor="middle" font-size="11" fill="#cfe3d8">BOOT</text>
+ <rect x="290" y="640" width="34" height="22" rx="4" fill="#2a2f36"/><circle cx="307" cy="651" r="6" fill="#8a8f96"/><text x="307" y="680" text-anchor="middle" font-size="11" fill="#cfe3d8">RST</text>
+ <rect x="190" y="760" width="56" height="44" rx="8" fill="#b9bec5" stroke="#7d838a"/><text x="218" y="830" text-anchor="middle" font-size="12" fill="var(--ink)">USB</text>
+ <rect x="274" y="760" width="56" height="44" rx="8" fill="#b9bec5" stroke="#7d838a"/><text x="302" y="830" text-anchor="middle" font-size="12" fill="var(--ink)">COM</text>`;
+ ALL.forEach(x=>{s+=pinSvg(x,x.n-1,x.side==='左')});
+ svg.innerHTML=s;
+ svg.querySelectorAll('.pin').forEach(el=>{
+  const go=()=>{sel=+el.dataset.i;render();if(innerWidth<=860)panel.scrollIntoView({behavior:'smooth',block:'start'})};
+  el.addEventListener('click',go);el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}});
+ });
+}
+function match(x){const [,g,cls]=x.p;if(filter==='all')return true;if(filter==='mine')return g!=null&&!!MINE[g];if(filter==='pwr')return cls==='pwr'||cls==='gnd';if(filter==='warn')return cls==='warn'||cls==='sys';return cls===filter}
+function render(){
+ svg.querySelectorAll('.pin').forEach(el=>{const x=ALL[+el.dataset.i];el.classList.toggle('dim',!match(x));el.classList.toggle('sel',+el.dataset.i===sel)});
+ const x=ALL[sel],[lab,g,cls,funcs,expl,tip,tc]=x.p;
+ panel.innerHTML=`<p class="big">${g!=null&&/^\d+$/.test(lab)?'GPIO'+lab:lab}</p>
+ <span class="badge" style="background:${C[cls]}">${LBL[cls]}</span>${g!=null&&MINE[g]?`<span class="badge" style="background:var(--mine)">你在用：${MINE[g]}</span>`:''}
+ <dl><dt>位置</dt><dd>${x.side}排第 ${x.n} 支（從天線那端數）</dd>
+ <dt>程式裡寫</dt><dd>${g!=null?`<code>${g}</code>`:'—（不是 GPIO）'}</dd>
+ <dt>能做什麼</dt><dd>${funcs.join('、')}</dd>
+ <dt>白話說明</dt><dd>${expl}</dd></dl>
+ <div class="tip ${tc==='ok'?'ok':tc==='bad'?'bad':''}"><b>${tc==='ok'?'✓ ':'⚠ '}</b>${tip}</div>`;
+}
+const chips=[['all','全部',''],['ok','放心用','ok'],['warn','小心用','warn'],['bad','不能用','bad'],['pwr','電源 / GND','pwr'],['mine','你示教器的接線','mine']];
+document.getElementById('chips').innerHTML=chips.map(([k,t,c])=>`<button class="chip" data-f="${k}" aria-pressed="${k==='all'}">${c?`<i style="background:var(--${c})"></i>`:''}${t}</button>`).join('');
+document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.f;document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b));render()}));
+drawBoard();render();
+
+const rec=[
+['按鈕（幾顆都行）','4、5、6、21、47、48','數位輸入 + <code>INPUT_PULLUP</code>，另一端接 GND。按下讀到 LOW。'],
+['LED（記得串 220–330 Ω）','任何綠色腳，例如 21、47','輸出 HIGH 就亮。要調亮度用 PWM（<code>analogWrite</code> 或 <code>ledcWrite</code>）。'],
+['電位器、搖桿（類比）','1、2、4、5、6（ADC1）','Wi-Fi 開著時 ADC2（11–20）不能讀，一定要選 1–10。讀值 0–4095。'],
+['I²C 模組（OLED、IMU、壓力感測）','SDA 8、SCL 9（預設）','<code>Wire.begin()</code> 不用填腳位。很多模組可以掛在同一組 SDA/SCL 上，靠位址分辨。'],
+['SPI 模組（螢幕、SD 卡）','MOSI 11、SCK 12、MISO 13、CS 10（預設）','多個 SPI 裝置可以共用 MOSI/SCK，每個裝置要有自己的 CS。共用 MISO 出問題時（像你的觸控）就開第二組 SPI。'],
+['第二個序列埠 UART（接 STM32、GPS）','TX 17、RX 18（Serial1 常見）','任何綠色腳都能設。兩邊 TX 接對方 RX、GND 要共接。STM32 也是 3.3 V，可以直接接。'],
+['旋轉編碼器 EC11','A 40、B 41、按壓 42','三支一般 GPIO 開上拉即可，沒有 ADC 需求，用右排 JTAG 那幾支剛好。'],
+['伺服馬達訊號線','任何綠色腳 + PWM 50 Hz','只接訊號線。伺服的電源要另外給 5 V，GND 跟 ESP32 共接，不能從 3V3 取電。'],
+['急停按鈕（NC 常閉）','21 或 47 + <code>INPUT_PULLUP</code>','常閉 = 平常接通讀 LOW，按下或線斷掉都讀 HIGH → 停機。線斷了也安全，這就是急停用常閉的原因。']
+];
+document.getElementById('rec').innerHTML=rec.map(r=>`<tr><td><b>${r[0]}</b></td><td class="mono">${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+const mis=[
+['上傳後一直顯示 <code>waiting for download</code>','GPIO0','開機時 GPIO0 被拉低 → 進下載模式','頂排不接線；開機腳 0/3/45/46 不碰'],
+['觸控完全沒反應（n=0）','MISO（13）','螢幕 SDO 跟觸控 T_DO 搶同一條 MISO','觸控改走 SPI3（15/16/17/18），螢幕 SDO 不接'],
+['規劃接線時發現 35/36/37 不能用','35、36、37','N16R8 的 Octal PSRAM 佔用','接線前先看型號（R8 = 這三支不能用）'],
+['螢幕一直閃','3V3','Wi-Fi 省電模式一醒一睡，3.3 V 電流忽大忽小','<code>WiFi.setSleep(false)</code>；螢幕電源改吃 5V'],
+];
+document.getElementById('mis').innerHTML=mis.map(r=>`<tr><td>${r[0]}</td><td class="mono">${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('');
+document.getElementById('all').innerHTML=ALL.map(x=>{const [lab,g,cls,funcs,,tip]=x.p;return `<tr><td>${x.side} ${x.n}</td><td class="mono"><b>${g!=null&&/^\d+$/.test(lab)?'GPIO'+lab:lab}</b></td><td><span class="dot" style="background:${C[cls]}"></span>${LBL[cls]}</td><td>${funcs.join('、')}</td><td>${tip}</td></tr>`}).join('');
+}
+</script>
+</body>
+</html>
