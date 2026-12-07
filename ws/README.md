@@ -13,4 +13,6 @@
 | `pendant/` | WSL `~/pendant/`（bridge）＋ Arduino 草稿碼（ESP32 韌體），**手動複製，不經 sync** | [15](../docs/steps/15-teach-pendant.md) |
 | `bashrc_aliases.txt` | `~/.bashrc` 的綽號和環境變數 | — |
 
+`r005_apps/r005_apps/r005_goto.py` 是 2026-12-08 從對話手動放上來的（夾爪朝下版本；`setup.py`、launch 檔等下次跑 sync 補齊）。
+
 `r005_arm/` 是 2026-12-05 從電腦手動複製上來的（含 Gazebo 雙臂、ros2_control、dance 腳本）。之後改用 sync 同步，第一次設定見[操作手冊第 4 節](../docs/guide.md)。

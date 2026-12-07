@@ -220,6 +220,45 @@ ros2 param set /move_group use_sim_time true                             # 終�
 
 ✅ **過關**：Python 給 (x, y, z)，手臂走過去，程式印出規劃成功。📸 錄影：`10-2_r005_goto.mp4`
 
+> 12/07 過關：走到 (0.3, 0, 0.4)，`status SUCCEEDED`。程式備份在 [`ws/r005_apps`](../../ws/r005_apps/)。
+>
+> 結束時 `exit code -11` 是 MoveItPy 關閉時的已知問題 → `rclpy.shutdown()` 前加 `robot.shutdown()`。
+
+### 加練：夾爪朝下（姿態限制）
+
+只給位置的話，手腕轉成什麼角度都算「到了」，所以 J4、J6 會亂扭。加一個**姿態限制**：tool0 的 z 軸朝正下方。
+
+🧠 先自己算，再寫程式：
+
+| 題目 | 怎麼想 | 答案（12/07 自己算出） |
+| --- | --- | --- |
+| 朝下的四元數 | 歸零時 tool0 和 world 同方向（TF 驗證：`[0,0,0,1]`、位置 0.738 = 各節長度總和）。繞 x 軸轉 180°：q = [u·sin(θ/2), cos(θ/2)]，u = (1,0,0) | `[1, 0, 0, 0]` |
+| 目標 z 最高多少 | 朝下時手腕在目標正上方 0.049+0.0765+0.0125 = 0.138 m；肩高 0.167 m；大臂＋小臂 0.433 m → √(0.3² + (z−0.029)²) ≤ 0.433 | z ≤ 0.341，取 **0.28**（別貼上限） |
+| J2 + J3 + J5 | 三個軸互相平行（都繞 −y），平行軸的轉角直接相加；從朝上翻到朝下要轉 180° | **±π ≈ ±3.14**（J4 若翻 180°，符號會反） |
+
+程式改法（`r005_goto.py`）：
+
+```python
+ORI_DOWN = [1.0, 0.0, 0.0, 0.0]          # 放檔案最外層，所有函式都讀得到
+
+goal = construct_link_constraint(
+    link_name='tool0', source_frame='world',
+    cartesian_position=[x, y, z], cartesian_position_tolerance=0.005,
+    orientation=ORI_DOWN, orientation_tolerance=0.02,
+)
+```
+
+`main()` 拿到 `arm` 之後加 `time.sleep(2.0)`，等 MoveIt 跟控制器連上線（原本是 `add_box` 剛好拖了 1 秒）。
+
+驗證：
+
+```bash
+ros2 run tf2_ros tf2_echo world tool0        # 位置 ≈ (0.3, 0, 0.28)；四元數 ≈ ±[1, 0, 0, 0]（q 和 −q 是同一個姿態）
+ros2 topic echo /joint_states --once         # J2 + J3 + J5 ≈ ±3.14，順便看 J4
+```
+
+狀態（12/08）：規劃成功（OMPL 0.03 秒），執行那次 Gazebo 因 GPU 斷線沒開起來 → 待重跑對答案。
+
 ---
 
 ## 卡關紀錄
@@ -234,6 +273,11 @@ ros2 param set /move_group use_sim_time true                             # 終�
 | `Invalid Trajectory: start point deviates … joint1` | Plan 時手臂還在動 | `trajectory_execution.allowed_start_tolerance: 0.05`；或用 Plan & Execute |
 | `waitForExecution timed out` → `CONTROL_FAILED`（控制器其實走完） | Gazebo RTF 約 63% | `allowed_execution_duration_scaling: 3.0`、`allowed_goal_duration_margin: 2.0` |
 | `Didn't receive robot state … latest received state has time 300` | move_group 用真實時間（use_sim_time 沒設或重開後消失） | `r005_moveit_config/launch/start_all.launch.py` 把 `use_sim_time: True` 寫死 |
+| `r005_goto` 結束時 `process has died … exit code -11`（12/07） | MoveItPy 關閉時的已知問題，手臂其實走完了 | `rclpy.shutdown()` 前加 `robot.shutdown()` |
+| spawner `Controller already loaded` → `Failed to configure controller`（12/07） | 背景還有舊的 Gazebo | 開 `start_all` 前先跑 `~/clean.sh`（pkill gz sim、gz_ros2_control、move_group、rviz2、pendant_bridge、ros2 daemon） |
+| `NameError: name 'target' / 'ORI_DOWN' is not defined`（12/07） | 變數名字前後不一致，或定義在別的函式裡（作用域） | 共用常數放檔案最外層、不縮排；`grep -n "名字" 檔案` 找 |
+| 規劃成功、執行時 `Action client not connected to action server: arm_controller/follow_joint_trajectory`（12/08） | ① 程式太快，還沒連上；② 控制器根本不在 | ① `main()` 拿到 arm 後 `time.sleep(2.0)`；② `ros2 action list \| grep follow` 是空的 → start_all／Gazebo 沒在跑 |
+| Gazebo 印 `D3D12: Removing Device`、`failed to create drisw screen` → `Switch controller timed out` → 被 SIGKILL；`list_controllers` 卡住、`tf2_echo` 說 world 不存在（12/08） | WSL 跟 Windows 顯示卡的連線斷了 | PowerShell `wsl --shutdown`；還不行就重開 Windows。檢查：`ps aux \| grep "gz sim" \| grep -v grep` |
 
 ---
 
