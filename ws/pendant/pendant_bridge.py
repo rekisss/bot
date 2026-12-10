@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
 """
-機械手臂示教器 橋接程式 v4（跑在 WSL2 的 ROS 2 Jazzy）
+機械手臂示教器 橋接程式 v5（跑在 WSL2 的 ROS 2 Jazzy）
+
+  v5：自動尋找 ESP32 —— 不用再改 ESP_IP，示教器插電幾秒後自己出現畫面
+      橋接程式每秒對區網廣播「D」→ ESP32 回「H,三角形數」→ 記住 IP、連 TCP、傳網格
+      ESP32 重開（三角形數 = 0）→ 自動重傳網格；5 秒沒回應 → 回到廣播尋找
+      ⚠️ WSL2 要用 mirrored 網路模式（.wslconfig），廣播才出得去
 
   ROS 2  ──UDP 5005──▶  ESP32   J 關節角度 / Q 每個 link 的位姿 / E 末端位置
                                 L 關節極限 / G 目標姿態（MoveIt 規劃的終點）
-                                W 規劃路徑（末端走過的點）/ S 規劃狀態
+                                W 規劃路徑（末端走過的點）/ S 規劃狀態 / D 尋找示教器
          ◀──UDP 同一個 port──   T,x,y,z 目標點 / X 執行 / C 取消（執行中 = 停止）
+                                H,三角形數 回應尋找（我在這）
          ──TCP 5006──▶          T 每個零件的簡化三角網格（含頂點法向量，連上時傳一次）
                                 I 相機影像（JPEG）
 
-執行：
+執行（start_all.launch.py 已經會自動開，通常不用手動跑）：
   source ~/ros2_ws/install/setup.bash
   python3 pendant_bridge.py
 
@@ -52,8 +58,11 @@ except ImportError:
     HAS_MOVEIT = False
 
 # ===================== 使用者設定（只要改這裡） =====================
-ESP_IP = "192.168.1.42"                     # ← 改成小螢幕「系統」頁顯示的 IP
+ESP_IP = ""                                 # 空白 = 自動尋找（建議）；廣播被擋時才手動填小螢幕「系統」頁的 IP
 UDP_PORT, TCP_PORT = 5005, 5006
+FIND_PERIOD = 1.0                           # 每幾秒找一次 / 點名一次
+LOST_AFTER = 5.0                            # 幾秒沒回應就當作斷線，回到廣播尋找
+RESEND_GAP = 3.0                            # 兩次重傳網格至少隔幾秒（避免一直重傳）
 
 JOINTS = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5', 'joint6']
 BASE = 'world'
@@ -229,6 +238,22 @@ def parse_origin(elem):
     return R, xyz
 
 
+def broadcast_addrs():
+    """🧠 區網廣播位址：192.168.1.112 → 192.168.1.255（假設 /24 網段，家用路由器幾乎都是）
+       用 UDP「假連線」到外面問作業系統：要出去的話會用哪張網卡、哪個 IP（不會真的送封包）"""
+    addrs = ['255.255.255.255']
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(('8.8.8.8', 80))
+        ip = s.getsockname()[0]
+        s.close()
+        if not ip.startswith('127.'):
+            addrs.insert(0, ip.rsplit('.', 1)[0] + '.255')
+    except OSError:
+        pass
+    return addrs
+
+
 # =====================================================================
 #  URDF：正運動學 + 關節極限
 # =====================================================================
@@ -347,9 +372,15 @@ class PendantBridge(Node):
     def __init__(self):
         super().__init__('pendant_bridge')
         self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.udp.bind(('0.0.0.0', 0))                      # 同一個 socket 收 ESP32 回傳的指令
+        self.udp.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)   # 允許廣播（尋找示教器）
+        self.udp.bind(('0.0.0.0', 0))                      # 同一個 socket 收 ESP32 回傳的指令和回應
         self.udp.setblocking(False)
         self.tcp = None
+        # 自動尋找
+        self.esp_ip = ESP_IP or None                       # 目前的示教器 IP（None = 還沒找到）
+        self.last_hello = 0.0                              # 上次收到 ESP32 回應的時間
+        self.last_push = 0.0                               # 上次傳網格的時間
+        self.searching = True
         self.pos = {}
         self.tf_buf = Buffer()
         self.tf_lis = TransformListener(self.tf_buf, self)
@@ -387,7 +418,8 @@ class PendantBridge(Node):
         else:
             self.get_logger().warn('沒有 moveit_msgs → 示教器的「移動」頁不能用')
 
-        self.create_timer(0.02, self.poll_cmd)             # 收 ESP32 的指令
+        self.create_timer(0.02, self.poll_cmd)             # 收 ESP32 的指令和回應
+        self.create_timer(FIND_PERIOD, self.find_pendant)  # 尋找 / 點名示教器
         self.create_timer(0.1, self.plan_tick)             # 停手 0.4 秒就規劃
         self.create_timer(1.0, lambda: self.tx(self.status_msg))   # 狀態每秒重送（UDP 可能掉）
 
@@ -398,22 +430,39 @@ class PendantBridge(Node):
         self.create_timer(1.0 / CAM_FPS, self.send_image)  # 影像 6 Hz
         self.create_timer(2.0, self.ensure_tcp)            # 每 2 秒檢查 TCP，斷了就重連
         self.check_timer = self.create_timer(3.0, self.check_fk)
-        self.get_logger().info(f'目標 ESP32：{ESP_IP}（UDP {UDP_PORT} / TCP {TCP_PORT}）')
+        if self.esp_ip:
+            self.get_logger().info(f'目標 ESP32：{self.esp_ip}（手動指定；UDP {UDP_PORT} / TCP {TCP_PORT}）')
+        else:
+            self.get_logger().info(f'自動尋找示教器中...（廣播到 {", ".join(broadcast_addrs())}）')
 
     # ----- 傳送工具 -----
     def tx(self, s):
-        self.udp.sendto(s.encode(), (ESP_IP, UDP_PORT))
+        if not self.esp_ip:
+            return                                         # 還沒找到示教器
+        try:
+            self.udp.sendto(s.encode(), (self.esp_ip, UDP_PORT))
+        except OSError:
+            pass
+
+    def drop_tcp(self):
+        if self.tcp:
+            try:
+                self.tcp.close()
+            except OSError:
+                pass
+        self.tcp = None
 
     def ensure_tcp(self):
-        if self.tcp:
+        if self.tcp or not self.esp_ip:
             return
         try:
-            s = socket.create_connection((ESP_IP, TCP_PORT), timeout=1.0)
+            s = socket.create_connection((self.esp_ip, TCP_PORT), timeout=1.0)
             s.settimeout(2.0)
             self.tcp = s
             self.get_logger().info(f'TCP 連上 ESP32，傳送 {len(self.meshes)} 個零件的網格')
             for payload in self.meshes.values():
                 self.tcp_send(b'T', payload)
+            self.last_push = time.time()
         except OSError:
             self.tcp = None
 
@@ -424,8 +473,39 @@ class PendantBridge(Node):
             self.tcp.sendall(kind + struct.pack('<I', len(payload)) + payload)
         except OSError:
             self.get_logger().warn('TCP 斷線，2 秒後重連')
-            self.tcp.close()
-            self.tcp = None
+            self.drop_tcp()
+
+    # ----- 自動尋找示教器 -----
+    def find_pendant(self):
+        """🧠 「發現（discovery）」：不知道對方 IP 時，對整個區網喊一聲，誰回答就是誰。
+           找到之後改成點名（直接傳給它），只用來確認它還活著。"""
+        now = time.time()
+        if self.last_hello and now - self.last_hello > LOST_AFTER and not self.searching:
+            self.get_logger().warn(f'示教器 {LOST_AFTER:.0f} 秒沒回應 → 重新尋找')
+            self.searching = True
+            self.drop_tcp()
+        targets = [self.esp_ip] if (self.esp_ip and not self.searching) else broadcast_addrs()
+        if self.esp_ip and self.searching:
+            targets.append(self.esp_ip)                    # 舊的 IP 也問一下（多半還是它）
+        for addr in targets:
+            try:
+                self.udp.sendto(b'D,1', (addr, UDP_PORT))
+            except OSError:
+                pass
+
+    def on_hello(self, ip, tris):
+        """ESP32 回應：H,三角形數"""
+        self.last_hello = time.time()
+        if self.searching:
+            self.searching = False
+            self.get_logger().info(f'找到示教器：{ip}')
+        if ip != self.esp_ip:                              # 換了 IP（路由器重開、換網路）
+            self.esp_ip = ip
+            self.drop_tcp()
+        if tris == 0 and self.meshes and time.time() - self.last_push > RESEND_GAP:
+            self.get_logger().info('示教器沒有網格（剛開機或重開）→ 重新傳送')
+            self.drop_tcp()                                # 重連 TCP 時會把網格整包重傳
+            self.ensure_tcp()
 
     def lookup(self, frame):
         try:
@@ -531,10 +611,16 @@ class PendantBridge(Node):
     def poll_cmd(self):
         while True:
             try:
-                data, _ = self.udp.recvfrom(256)
+                data, addr = self.udp.recvfrom(256)
             except (BlockingIOError, OSError):
                 return
             cmd = data.decode(errors='ignore').strip().split(',')
+            if cmd[0] == 'H':                              # 示教器回應尋找
+                try:
+                    self.on_hello(addr[0], int(float(cmd[1])) if len(cmd) > 1 else 0)
+                except ValueError:
+                    pass
+                continue
             if not HAS_MOVEIT:
                 self.set_status(S_NO_MOVEIT)
                 continue
@@ -711,10 +797,10 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        if node.tcp:
-            node.tcp.close()
+        node.drop_tcp()
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':

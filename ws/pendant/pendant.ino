@@ -1,6 +1,9 @@
 // =====================================================================
-//  機械手臂示教器 v5  —  ESP32-S3 (N16R8) + 4 吋 ST7796 觸控螢幕
+//  機械手臂示教器 v6  —  ESP32-S3 (N16R8) + 4 吋 ST7796 觸控螢幕
 //  分頁：3D / 移動（MoveIt）/ 相機 / 關節 / 末端 / 系統
+//
+//  v6：自動連線 —— 橋接程式廣播「D」找示教器，這裡回「H,三角形數」，
+//      電腦就知道我的 IP、會自動連上並傳網格。插電幾秒就有畫面，不用改任何 IP。
 //
 //  3D 頁：零件配色、地面陰影、工作範圍、tool0 座標軸、接近極限變紅、
 //         選取關節高亮、MoveIt 目標姿態殘影、實體 / 平滑 / 線框 三種畫法
@@ -71,7 +74,7 @@ LGFX tft;
 LGFX_Sprite view(&tft);                    // 右邊內容區的緩衝（放在 PSRAM）
 
 // ===== 網路 =====
-WiFiUDP udp;                               // port 5005：關節、位姿、極限、目標姿態
+WiFiUDP udp;                               // port 5005：關節、位姿、極限、目標姿態、尋找（D）
 WiFiServer bulkServer(5006);               // port 5006：網格、相機影像（大資料，用 TCP 才不會掉）
 WiFiClient bulk;
 
@@ -79,7 +82,7 @@ WiFiClient bulk;
 const int SIDE_W = 80, VIEW_W = 400, VIEW_H = 320;
 enum { PG_3D, PG_MOVE, PG_CAM, PG_JOINT, PG_TOOL, PG_SYS, PAGES };
 const char* pageName[PAGES] = {"3D", "移動", "相機", "關節", "末端", "系統"};
-int page = PG_SYS;                         // 開機先顯示系統頁（看得到 IP）
+int page = PG_SYS;                         // 開機先顯示系統頁（看得到連線狀態）
 bool dirty = true;
 
 // ===== 從 ROS 2 收到的資料 =====
@@ -171,6 +174,12 @@ void title(const char* s) {
 bool nearLimit(int j) {                    // 關節 j 是不是快到極限了
   if (!hasLimit || j < 0 || j >= nJ || jHi[j] - jLo[j] > 720) return false;
   return joints[j] < jLo[j] + LIMIT_WARN_DEG || joints[j] > jHi[j] - LIMIT_WARN_DEG;
+}
+
+int totalTris() {                          // 目前收到的網格總共幾個三角形（0 = 還沒有模型）
+  int t = 0;
+  for (int L = 0; L < MAX_LINKS; L++) t += meshNF[L];
+  return t;
 }
 
 // =====================================================================
@@ -475,7 +484,7 @@ int drawScene() {
   else {
     view.setFont(&fonts::efontTW_16);
     view.setTextColor(TFT_RED);
-    view.drawString("等待 TF 資料...", 130, 120);
+    view.drawString("等待電腦連線...", 130, 120);
   }
   return nf;
 }
@@ -716,21 +725,20 @@ void drawSysPage() {
   title("系統狀態");
   bool online = millis() - lastPkt < 1000;
   bool tcpOk  = bulk && bulk.connected();
-  int tris = 0;
-  for (int L = 0; L < MAX_LINKS; L++) tris += meshNF[L];
-  int y = 36;
+  int y = 34;
   auto line = [&](const char* k, String v, uint16_t c) {
     view.setTextColor(TFT_LIGHTGREY); view.drawString(k, 12, y);
     view.setTextColor(c);             view.drawString(v, 170, y);
-    y += 30;
+    y += 28;
   };
+  line("電腦（橋接）",  bridgePort ? bridgeIP.toString() : "等待電腦來找...", bridgePort ? TFT_GREEN : TFT_YELLOW);
   line("ROS 2 資料",   online ? "有收到" : "沒有資料", online ? TFT_GREEN : TFT_RED);
   line("UDP 封包/秒",  String(pktRate), TFT_WHITE);
   line("網格/影像 TCP", tcpOk ? "已連線" : "未連線", tcpOk ? TFT_GREEN : TFT_RED);
-  line("三角形數",     String(tris) + "（" + String(nL) + " 個 link）", TFT_WHITE);
+  line("三角形數",     String(totalTris()) + "（" + String(nL) + " 個 link）", TFT_WHITE);
   line("關節極限",     hasLimit ? "已收到" : "還沒收到", hasLimit ? TFT_GREEN : TFT_YELLOW);
   line("相機 fps",     String(camFps), TFT_WHITE);
-  line("IP",           WiFi.localIP().toString(), TFT_YELLOW);
+  line("本機 IP",      WiFi.localIP().toString(), TFT_YELLOW);
   line("Wi-Fi 訊號",   String(WiFi.RSSI()) + " dBm", TFT_WHITE);
   line("可用 PSRAM",   String(ESP.getFreePsram() / 1024) + " KB", TFT_WHITE);
 }
@@ -748,7 +756,7 @@ void render() {
 }
 
 // =====================================================================
-//  接收：UDP 小封包（J 關節、Q 位姿、E 末端、L 極限、G 目標姿態、W 路徑、S 規劃狀態）
+//  接收：UDP 小封包（J 關節、Q 位姿、E 末端、L 極限、G 目標姿態、W 路徑、S 規劃狀態、D 尋找）
 // =====================================================================
 void handlePacket(char* buf) {
   char type = buf[0];
@@ -757,7 +765,11 @@ void handlePacket(char* buf) {
   char* tok = strtok(buf + 2, ",");
   while (tok && n < 96) { v[n++] = atof(tok); tok = strtok(NULL, ","); }
 
-  if (type == 'J') {
+  if (type == 'D') {                                       // 🧠 電腦在找示教器 → 回「我在這 + 我有幾個三角形」
+    char b[24];                                            //    三角形 = 0 代表剛開機沒模型，電腦會自動重傳
+    snprintf(b, sizeof(b), "H,%d", totalTris());
+    sendCmd(b);
+  } else if (type == 'J') {
     nJ = min(n, 6);
     for (int i = 0; i < nJ; i++) joints[i] = v[i];
   } else if (type == 'Q') {
@@ -823,6 +835,8 @@ void pollBulk() {
     if (c) { bulk = c; bulk.setNoDelay(true); hdrGot = 0; inBody = false; }
     return;
   }
+  WiFiClient c = bulkServer.accept();                  // 電腦重新連線（例如剛重開）→ 換成新的連線
+  if (c) { bulk.stop(); bulk = c; bulk.setNoDelay(true); hdrGot = 0; inBody = false; }
   int budget = 20000;                                  // 每圈最多讀 20 KB，畫面才不會卡住
   while (budget > 0 && bulk.available() > 0) {
     if (!inBody) {
@@ -910,6 +924,7 @@ void setup() {
   while (WiFi.status() != WL_CONNECTED) delay(300);
   WiFi.setSleep(false);                                // 關省電，避免螢幕閃
   WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  WiFi.setAutoReconnect(true);                         // Wi-Fi 斷了自己接回去
   udp.begin(5005);
   bulkServer.begin();
   Serial.println(WiFi.localIP());
