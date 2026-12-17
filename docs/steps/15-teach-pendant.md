@@ -1,6 +1,6 @@
 # 15｜示教器：ESP32-S3 小螢幕 × ROS 2（延伸）
 
-> 🧭 [總操作手冊](../guide.md) · [從零看懂](../basics.md) · [詳細步驟](README.md) · [學習整理](../notes.md) · [學習歷程](../portfolio.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [從零看懂](../basics.md) · [詳細步驟](README.md) · [16 實體控制板 →](16-stm32-esp32-servo.md) · [學習整理](../notes.md) · [學習歷程](../portfolio.md) · [指令網站](https://rekisss.github.io/bot/)
 
 > 💡 **白話版**：手臂在電腦裡動，但我想要一台「拿在手上」的小螢幕：看得到手臂 3D 姿勢、關節角度、相機畫面，還能點一點叫 MoveIt 規劃、確認後才執行。這就是工廠手臂旁邊那台「示教器」的縮小版。它跟主線 10–14 平行，不影響進度，但用到的 FK、座標轉換、MoveIt action 都是主線會考的觀念。
 
@@ -207,7 +207,7 @@ ESP32 從收到的封包記住橋接程式的 IP 和 port，指令就回傳到�
 1. 螢幕 VCC 改接 5V
 2. Gazebo 加虛擬相機（URDF 加 link + `<sensor type="camera">` + gz_bridge 轉出 `/camera/image`）
 3. ✅ 示教器 → MoveIt 規劃／執行（12/07）
-4. 接上 EC11 旋鈕：轉旋鈕移動目標點、縮放 3D 畫面
+4. 接上 EC11 旋鈕（讀取方法已在[步驟 16](16-stm32-esp32-servo.md) 試過）：轉旋鈕移動目標點、縮放 3D 畫面
 5. 急停迴路：NC 接點控制繼電器切伺服電源，另一組 NC 接 ESP32
 6. 錄製頁：LeRobot 錄資料時標記成功／失敗
 7. 畫 PCB、做外殼
