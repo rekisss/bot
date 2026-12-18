@@ -11,6 +11,8 @@
 | `r005_apps/` | `~/ros2_ws/src/r005_apps` | [10](../docs/steps/10-r005-moveit.md)、[12](../docs/steps/12-object-detection.md) |
 | `mogi_arm_mine/` | 教材手臂裡自己寫或改過的檔 | [06](../docs/steps/06-inverse-kinematics.md)、[07](../docs/steps/07-moveit.md)、[08](../docs/steps/08-pick-and-place.md)、[13](../docs/steps/13-grip-force.md) |
 | `pendant/` | WSL `~/pendant/`（bridge）＋ Arduino 草稿碼（ESP32 韌體），**手動複製，不經 sync** | [15](../docs/steps/15-teach-pendant.md) |
+| `control/` | Windows `桌面\專題\control\`（ESP32、STM32 的 Arduino 草稿碼），**手動複製，不經 sync** | [16](../docs/steps/16-stm32-esp32-servo.md) |
+| `phone/` | WSL `~/phone/`（手機 UDP 接收、TF 廣播、歸零版），**手動複製，不經 sync** | [17](../docs/steps/17-phone-teleop.md) |
 | `bashrc_aliases.txt` | `~/.bashrc` 的綽號和環境變數 | — |
 
 `r005_apps/r005_apps/r005_goto.py` 是 2026-12-08 從對話手動放上來的（夾爪朝下版本；`setup.py`、launch 檔等下次跑 sync 補齊）。
