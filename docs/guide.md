@@ -14,11 +14,11 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 已完成 | 環境、ROS 2、URDF/Gazebo、感測器、教材手臂（ros2_control、IK、MoveIt、Pick & Place 誤差約 1 cm）、r005 雙臂在 Gazebo 跳舞、兩桿 IK 選解動畫、**r005 接 MoveIt（Python 下座標 ✅ 12/07）**、示教器自動連線、**實體控制板：ESP32 ↔ STM32 通訊、舵機照指令轉（12/18）** |
+| 已完成 | 環境、ROS 2、URDF/Gazebo、感測器、教材手臂（ros2_control、IK、MoveIt、Pick & Place 誤差約 1 cm）、r005 雙臂在 Gazebo 跳舞、兩桿 IK 選解動畫、**r005 接 MoveIt（Python 下座標 ✅ 12/07）**、示教器自動連線、**實體控制板：ESP32 ↔ STM32 通訊、舵機照指令轉、CubeMX 硬體 PWM 與 1 kHz 迴圈（12/18）**、**手機遙控器：手機姿態進 RViz、自己推歸零（12/18）** |
 | **進行中** | **[10 加練：夾爪朝下（姿態限制）](steps/10-r005-moveit.md#加練夾爪朝下姿態限制)**：程式寫好、規劃成功，等 Gazebo 正常時跑一次對答案 |
 | **下一步** | **[11｜深度相機避障](steps/11-octomap.md)**：先裝 `ros-jazzy-moveit-ros-perception` |
 | 之後 | 11 深度相機避障 → 12 物體辨識 → 13 夾力控制（模擬）→ 14 觸覺夾爪實機 + AI |
-| 實體 | 手臂還沒開始，以模擬為主；控制板先行：[16｜ESP32 × STM32 × 舵機](steps/16-stm32-esp32-servo.md)，旋鈕點動舵機、限速都完成（12/18） |
+| 實體 | 手臂還沒開始，以模擬為主；控制板先行：[16｜ESP32 × STM32 × 舵機](steps/16-stm32-esp32-servo.md)，旋鈕點動舵機、限速、CubeMX 硬體 PWM 都完成（12/18）；[17｜手機當夾爪遙控器](steps/17-phone-teleop.md) 歸零完成，下一步接 r005 |
 
 ---
 
@@ -43,7 +43,8 @@
 | 13 | [夾力控制（模擬）](steps/13-grip-force.md) | 夾力穩在設定值，加雜訊也不抖 | ⬜ |
 | 14 | [觸覺夾爪實機 + AI](steps/14-tactile-learning.md) | 有觸覺 vs 無觸覺的成功率對照 | ⬜ |
 | 15 | [示教器（延伸）](steps/15-teach-pendant.md) | 小螢幕顯示 3D 手臂，FK 驗證 0.00 mm；從螢幕叫 MoveIt 規劃 → 執行 | 🟡 顯示、MoveIt 規劃執行、自動連線完成（12/07）；點動／急停待做 |
-| 16 | [實體控制板（延伸）](steps/16-stm32-esp32-servo.md) | 轉旋鈕，ESP32 送角度給 STM32，舵機跟著轉 | ✅ 通訊、送角度、旋鈕點動、限速完成（12/18）；下一步 CubeMX 硬體 PWM |
+| 16 | [實體控制板（延伸）](steps/16-stm32-esp32-servo.md) | 轉旋鈕，ESP32 送角度給 STM32，舵機跟著轉 | ✅ 通訊、送角度、旋鈕點動、限速、CubeMX 硬體 PWM、1 kHz 迴圈完成（12/18）；下一步 micro-ROS |
+| 17 | [手機當夾爪遙控器（延伸）](steps/17-phone-teleop.md) | 手機轉，Gazebo 的 r005 夾爪跟著轉 | 🟡 手機資料進電腦、RViz 顯示、歸零完成（12/18）；下一步接 r005 |
 
 **時間預估**（每週 6–10 小時）：10 約 1–2 週、11 約 1 週、12 約 2 週、13 約 1–2 週、14 約 6 週。
 
