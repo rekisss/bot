@@ -491,7 +491,7 @@ Gazebo 是模擬世界，實體鏡頭的畫面放不進去；做法是在 Gazebo
 | 日期 | 問題 | 原因 | 解法 |
 | --- | --- | --- | --- |
 | 12/19 | 不知道 Gazebo 跟實體鏡頭要怎麼接 | 觀念：Gazebo 是模擬，實體畫面放不進去 | 實體 → ROS topic；Gazebo 另裝分身鏡頭，兩邊同格式 |
-| 12/19 | SSID 填 `willy_5G` | ESP32-S3 只支援 2.4 GHz | 換成同一台路由器的 2.4 GHz 名稱 |
+| 12/19 | SSID 填了 `xxx_5G` 那個 | ESP32-S3 只支援 2.4 GHz | 換成同一台路由器的 2.4 GHz 名稱 |
 | 12/19 | 序列埠只印 `ESP-ROM:esp32s3-20210327` 一行 | 插原生 USB 孔，但 `USB CDC On Boot` 關著（log 裡 `-DARDUINO_USB_CDC_ON_BOOT=0`），`Serial` 跑去 UART0 腳位 | 工具選單 Enabled → **重新燒錄** |
 | 12/19 | 板子沒有 RST 鍵 | — | 拔插 USB；`setup()` 加 `delay(3000)` 等序列埠接上；`loop()` 每 2 秒重複印 IP |
 | 12/19 | 鏡頭程式序列埠一個字都沒有 | 不確定是序列埠還是程式卡住 | 燒最小 `hello` 程式切一半 → hello 有 → 序列埠 OK |
