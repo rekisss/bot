@@ -241,6 +241,33 @@ bridge 裡自己寫了一個 `Chain` 類別：從 URDF 讀每個 joint 的 origi
 - **除錯方法比上次更穩**：閃爍那題試了三種刷新方法都沒用，才回頭懷疑電源；這次學到「一次改一個變因、改完觀察」
 - 電阻式觸控只能單點，做不到手機的兩指縮放；要的話得換電容式（GT911 / FT6236）。**硬體選擇決定了軟體能做什麼**
 
+### 第 11 階段：末端鏡頭接上 ROS（12/19 ～ 12/20）
+
+鏡頭要裝在手臂最末端（eye-in-hand），選了用 Wi-Fi 回傳的 ESP32-S3 CAM。目標是「鏡頭 → Wi-Fi → ROS topic → 另一個程式收得到」。詳細步驟和全部指令在[步驟 16](steps/16-esp32-camera.md)。
+
+| 做到的 | 證據 |
+| --- | --- |
+| 燒錄 CameraWebServer，Wi-Fi 串流 | 控制台網頁出現，標題寫 OV3660（[57](<screenshots/57_鏡頭_CameraWebServer控制台_OV3660.png>)）；原本以為是 OV2640，看了才知道 |
+| WSL 收得到串流 | `curl` 抓 3 秒收到 503 KB → 自己換算約 15 fps |
+| 自己寫 ROS node | `esp32_cam.py`：背景執行緒讀串流、找 `FF D8`/`FF D9` 切出 JPEG、只留最新一張、15 Hz 發 `CompressedImage`；加了 ①～⑤ 狀態訊息（[59](<screenshots/59_鏡頭_esp32_cam狀態訊息1到5.png>)） |
+| 另一個終端機收到 | `ros2 topic hz` 14.4 Hz（12/20 01:43） |
+
+**除錯過程（這次最多）**：
+
+1. 序列埠只有一行 `ESP-ROM` → 從燒錄 log 看到 `USB mode: USB-Serial/JTAG` 和 `CDC_ON_BOOT=0`，判斷是 `Serial` 沒走 USB
+2. 鏡頭程式完全沒字 → 燒一個只印 hello 的程式，**把問題切成兩半**：序列埠好的，是鏡頭程式卡住
+3. node 讀不到 → 不用 ROS、不用 OpenCV，直接用 `curl` 測串流：0 byte → 拔插 ESP32 後 503 KB，確定是舊連線佔住串流
+4. node 有送、另一個終端機收不到（[58](<screenshots/58_鏡頭_卡關_node有送但另一個終端機收不到.png>)）→ 不再拿鏡頭測，改用 ROS 內建的 talker 和一個 20 KB 的假字串：**小訊息通、大訊息不通**，確定跟鏡頭無關，是 WSL mirrored 網路下 DDS 的問題
+5. 原始影像 230 KB 太大 → 改送 ESP32 本來就有的 JPEG（約 6 KB），node 也不用解壓
+
+**還沒解完的**：最後收到 14.4 Hz，但那時開了很多視窗、試了 CycloneDDS / Fast DDS / Discovery Server，不確定是哪一個設定讓它通的。下次要能**重現**才算過關。
+
+#### 這兩天的反思
+
+- **把問題縮到最小再測**是這次最大的收穫：用 hello 程式、curl、talker、20 KB 字串，一層一層排除，比一直重跑鏡頭快很多
+- 也踩了很多「操作」的坑：在同一個視窗打第二個指令、以為沒印字就是卡住而按 Ctrl+C、只貼一段程式造成縮排錯誤。之後 node 都會加狀態訊息，看得到它在做什麼
+- 凌晨兩點還在換設定，最後通了卻說不出原因，這不算真的懂。下次一次只改一個變因，改完記下來
+
 ---
 
 ## 四、反思：我是不是太依賴 AI？
@@ -320,10 +347,13 @@ bridge 裡自己寫了一個 `Chain` 類別：從 URDF 讀每個 joint 的 origi
 | 10 示教器：TF 樹 | [50 view_frames](<screenshots/50_示教器_view_frames_TF樹.png>) | world → base_link → link1…link6 → tool0，bridge 要查的就是這條鏈 |
 | 10 示教器：點雲 | [51 第一版糊成一塊](<screenshots/51_示教器_第一版點雲_糊成一塊.jpg>)、[52](<screenshots/52_示教器_點雲改良_模式1.jpg>)–[55 改良版不同模式](<screenshots/55_示教器_點雲改良_模式4.jpg>) | 只畫頂點看不出前後 → 加法向量、深度上色後仍不夠清楚 → 決定改畫三角面 |
 | 10 示教器：三角面 | [56 v4 電腦模擬預覽](<screenshots/56_示教器_v4三角面渲染_電腦模擬預覽.png>) | 用 Python 照韌體的演算法先畫一次，燒錄前先驗證；抓到底座誤變青色的 bug |
+| 11 鏡頭：控制台 | [57 CameraWebServer 控制台](<screenshots/57_鏡頭_CameraWebServer控制台_OV3660.png>) | ESP32-S3 CAM 燒錄成功、連上 Wi-Fi；鏡頭是 OV3660 |
+| 11 鏡頭：ROS node | [59 狀態訊息 ①～⑤](<screenshots/59_鏡頭_esp32_cam狀態訊息1到5.png>) | 自己寫的 `esp32_cam.py` 連上串流、收到第一張 JPEG（6398 bytes）、持續發布 |
+| 11 鏡頭：卡關 | [58 node 有送但另一個終端機收不到](<screenshots/58_鏡頭_卡關_node有送但另一個終端機收不到.png>) | 左邊一直 ⑤ 已送出，右邊說 topic 不存在 → 問題在 DDS，不在鏡頭 |
 | IK 手算 | [29 c2 與 q2](<screenshots/29_IK手算_c2與q2.jpg>)、[30 q1 與 FK 驗算](<screenshots/30_IK手算_q1與FK驗算.jpg>) | 兩桿手臂到 (1, 1)：c2 = 0 → q2 = ±90°、q1 = 0°，FK 驗算回到 (1, 1)；過程中抓到「acos 是反餘弦不是 a × cos」的誤解 |
 | 卡關 | [08 Fixed Frame 錯誤](<screenshots/08_卡關_FixedFrame_map不存在.png>)、[09 Description Topic](<screenshots/09_卡關_DescriptionTopic設定.png>) → [16 修好後](<screenshots/16_卡關修好後_RViz狀態OK.png>) | 錯誤 → 原因 → 解法 |
 
-r005_arm 的程式在 [`ws/r005_arm/`](../ws/r005_arm/)，示教器的程式在 [`ws/pendant/`](../ws/pendant/)。
+r005_arm 的程式在 [`ws/r005_arm/`](../ws/r005_arm/)，示教器的程式在 [`ws/pendant/`](../ws/pendant/)，鏡頭的程式在 [`ws/r005_apps/r005_apps/esp32_cam.py`](../ws/r005_apps/r005_apps/esp32_cam.py) 和 [`ws/camera/`](../ws/camera/)。
 
 ---
 

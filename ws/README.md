@@ -11,7 +11,11 @@
 | `r005_apps/` | `~/ros2_ws/src/r005_apps` | [10](../docs/steps/10-r005-moveit.md)、[12](../docs/steps/12-object-detection.md) |
 | `mogi_arm_mine/` | 教材手臂裡自己寫或改過的檔 | [06](../docs/steps/06-inverse-kinematics.md)、[07](../docs/steps/07-moveit.md)、[08](../docs/steps/08-pick-and-place.md)、[13](../docs/steps/13-grip-force.md) |
 | `pendant/` | WSL `~/pendant/`（bridge）＋ Arduino 草稿碼（ESP32 韌體），**手動複製，不經 sync** | [15](../docs/steps/15-teach-pendant.md) |
+| `r005_apps/r005_apps/esp32_cam.py` | `~/ros2_ws/src/r005_apps/r005_apps/esp32_cam.py` | [16](../docs/steps/16-esp32-camera.md) |
+| `camera/` | 鏡頭韌體 Arduino 草稿碼（`文件\Arduino\esp32s3_cam_stream`）＋ WSL `~/fastdds.sh`、`~/fastdds_lo.xml`、`~/cyclonedds.xml`，**手動複製，不經 sync** | [16](../docs/steps/16-esp32-camera.md) |
 | `bashrc_aliases.txt` | `~/.bashrc` 的綽號和環境變數 | — |
+
+`r005_apps/r005_apps/esp32_cam.py` 和 `camera/` 是 2026-12-20 從對話手動放上來的（`setup.py` 的 `console_scripts` 已在電腦上加了 `esp32_cam`，下次 sync 會補齊）。`camera/CameraWebServer/` 只放改過的 `.ino`，其他檔用 Arduino 範例附的；Wi-Fi 密碼已改成佔位字，不要 commit 真的。
 
 `r005_apps/r005_apps/r005_goto.py` 是 2026-12-08 從對話手動放上來的（夾爪朝下版本；`setup.py`、launch 檔等下次跑 sync 補齊）。
 

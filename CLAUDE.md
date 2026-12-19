@@ -71,6 +71,7 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 - 進行中：10 的「加練：夾爪朝下（姿態限制）」——程式寫好、規劃成功，12/08 Gazebo 因 GPU 斷線沒跑起來，**還沒對答案**
 - 下一步：11 深度相機避障（OctoMap），前置 `sudo apt install ros-jazzy-moveit-ros-perception`
 - 之後：12 物體辨識、13 夾力控制、14 觸覺夾爪實機 + AI。實體手臂還沒開始
+- 延伸 16 末端鏡頭（2026-12-20）：ESP32-S3 CAM（OV3660）→ `esp32_cam.py` → `/camera/image/compressed`，另一個終端機收到 14.4 Hz；**哪個 DDS 設定讓它通的還沒確認**（見 16 第 6 節）。WSL 是 mirrored 網路，CycloneDDS 只走 lo 時大訊息傳不過去
 
 ## 已知的坑（回答前先想一下是不是同一個）
 
@@ -82,6 +83,8 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 | `Action client not connected ... follow_joint_trajectory` | 程式太快（`time.sleep(2.0)`）或控制器根本沒起來（`ros2 action list \| grep follow`） |
 | `exit code -11` 收尾 | MoveItPy 關閉的已知問題 → `rclpy.shutdown()` 前加 `robot.shutdown()` |
 | Gazebo `D3D12: Removing Device` | WSL 與 Windows 顯示卡斷線 → PowerShell `wsl --shutdown` |
+| `ros2 topic list` / `ros2 daemon stop` 卡住 | daemon 卡死 → `pkill -9 -f _ros2_daemon`，指令加 `--no-daemon` |
+| 鏡頭 node 有送，另一個終端機收不到 | 兩邊 DDS 設定不一致或大訊息傳不過去 → 步驟 16 第 6 節 |
 | 換控制器後 `START_STATE_IN_COLLISION` | SRDF 的 `disable_collisions` 是 0 → Setup Assistant 重跑 Self-Collisions |
 
 完整清單在各步驟文件最下面的「卡關紀錄」和 `docs/notes.md`。
@@ -101,7 +104,7 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 | --- | --- |
 | `docs/guide.md` | 入口：現在在哪、全部路線、開工收工流程、萬用急救 |
 | `docs/basics.md` | 從零看懂：比喻、圖、名詞字典、21 題自我測驗 |
-| `docs/steps/01–15` | 每一步的詳細步驟 + 卡關紀錄 |
+| `docs/steps/01–16` | 每一步的詳細步驟 + 卡關紀錄（16 是末端鏡頭） |
 | `docs/notes.md` | 觀念筆記（ROS 2、URDF/TF、ros2_control、IK、MoveIt、CAD→URDF、除錯） |
 | `docs/portfolio.md` | 學習歷程（推甄用），含截圖證據表 |
 | `docs/thesis.md` | 專題論文期中草稿 |

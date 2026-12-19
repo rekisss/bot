@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  平常用的 CycloneDDS 設定（12/07 為了 mirrored 網路 + 示教器寫的）
+  電腦上的位置：~/cyclonedds.xml（備份：~/cyclonedds.xml.bak）
+  .bashrc：export CYCLONEDDS_URI=file://$HOME/cyclonedds.xml
+  12/20 試過加 MaxMessageSize / FragmentSize / SocketReceiveBufferSize，大訊息還是收不到 → 已還原成這份
+-->
+<CycloneDDS>
+  <Domain>
+    <General>
+      <Interfaces><NetworkInterface name="lo"/></Interfaces>
+      <AllowMulticast>false</AllowMulticast>
+    </General>
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>120</MaxAutoParticipantIndex>
+      <Peers><Peer address="127.0.0.1"/></Peers>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  Fast DDS 設定：UDP 只走 127.0.0.1（找人、小訊息），大資料走共享記憶體
+  電腦上的位置：~/fastdds_lo.xml，由 ~/fastdds.sh 的 FASTRTPS_DEFAULT_PROFILES_FILE 載入
+  2026-12-20 測試用，說明見 docs/steps/16-esp32-camera.md 第 6 節
+-->
+<dds xmlns="http://www.eprosima.com">
+  <profiles>
+    <transport_descriptors>
+      <transport_descriptor>
+        <transport_id>udp_lo</transport_id>
+        <type>UDPv4</type>
+        <interfaceWhiteList><address>127.0.0.1</address></interfaceWhiteList>
+      </transport_descriptor>
+      <transport_descriptor>
+        <transport_id>shm</transport_id>
+        <type>SHM</type>
+      </transport_descriptor>
+    </transport_descriptors>
+    <participant profile_name="lo_only" is_default_profile="true">
+      <rtps>
+        <useBuiltinTransports>false</useBuiltinTransports>
+        <userTransports>
+          <transport_id>shm</transport_id>
+          <transport_id>udp_lo</transport_id>
+        </userTransports>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

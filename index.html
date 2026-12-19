@@ -120,7 +120,7 @@ html{scroll-behavior:smooth}
 </head>
 <body>
 <div class="wrap"><header class="top" id="top"></header><main id="content" class="wrap-inner" style="display:flex;flex-direction:column;gap:44px"></main></div><div id="bar" hidden></div><script type="application/json" id="data">{
- "updated": "2026-12-01",
+ "updated": "2026-12-20",
  "sections": [
   {
    "id": "map",
@@ -869,6 +869,67 @@ html{scroll-behavior:smooth}
    "group": "指令"
   },
   {
+   "id": "camera",
+   "title": "末端鏡頭（ESP32-S3 CAM）",
+   "ordered": true,
+   "intro": "鏡頭用 Wi-Fi 把 MJPEG 串流送到 WSL，esp32_cam.py 切成一張張 JPEG 發到 /camera/image/compressed。詳細步驟和卡關紀錄看 docs/steps/16-esp32-camera.md。",
+   "cards": [
+    {
+     "id": "c52",
+     "where": "none",
+     "title": "開之前",
+     "desc": "串流一次只給一個連線。",
+     "blocks": [
+      {
+       "label": "每次",
+       "code": "1. 拔插 ESP32-S3 CAM，等 5 秒（清掉舊連線）\n2. 瀏覽器不要開 http://192.168.1.116:81/stream"
+      }
+     ],
+     "note": "控制台 http://192.168.1.116（port 80）可以跟 ROS 同時開，用來改解析度、畫質。"
+    },
+    {
+     "id": "c53",
+     "where": "term",
+     "title": "檢查 WSL 連得到鏡頭",
+     "desc": "由淺到深，不經過 ROS。",
+     "blocks": [
+      {
+       "label": "Ubuntu 終端機",
+       "code": "ping -c 3 192.168.1.116\ncurl -m 3 http://192.168.1.116/status | head -c 150\ncurl -v -m 3 http://192.168.1.116:81/stream -o /tmp/stream.bin; ls -l /tmp/stream.bin"
+      }
+     ],
+     "note": "curl 最後出現 timed out 是正常的；檔案幾百 KB 就是串流正常，0 byte 就拔插 ESP32。"
+    },
+    {
+     "id": "c54",
+     "where": "term",
+     "title": "跑鏡頭 node",
+     "desc": "跑起來不要再碰這個視窗，游標停著就是正常。會印出 ①～⑤。",
+     "blocks": [
+      {
+       "label": "終端機 1",
+       "code": "ros2 run r005_apps esp32_cam --ros-args -p url:=http://192.168.1.116:81/stream"
+      }
+     ],
+     "note": "出現 No route to host：ESP32 的 IP 換了，Arduino 序列埠會每 2 秒印一次新 IP。"
+    },
+    {
+     "id": "c55",
+     "where": "term",
+     "title": "另開視窗確認、看畫面",
+     "desc": "一定要另開一個終端機。",
+     "blocks": [
+      {
+       "label": "終端機 2",
+       "code": "ros2 topic hz /camera/image/compressed\nros2 run rqt_image_view rqt_image_view"
+      }
+     ],
+     "note": "rqt 左上角選 /camera/image/compressed。hz 沒數字見步驟 16 第 6 節（DDS 設定還在確認）。"
+    }
+   ],
+   "group": "指令"
+  },
+  {
    "id": "files",
    "title": "把電腦的檔案搬進 WSL",
    "ordered": false,
@@ -1028,6 +1089,19 @@ html{scroll-behavior:smooth}
       }
      ],
      "note": ""
+    },
+    {
+     "id": "c56",
+     "where": "term",
+     "title": "ros2 指令卡住（topic list、daemon stop 都不動）",
+     "desc": "背景的 ros2 daemon 卡死了，stop 也叫不動，直接砍。",
+     "blocks": [
+      {
+       "label": "Ubuntu 終端機",
+       "code": "pkill -9 -f _ros2_daemon\nros2 topic list --no-daemon --spin-time 5"
+      }
+     ],
+     "note": "改過 DDS 設定（RMW、cyclonedds.xml、fastdds.sh）之後也要砍一次 daemon，不然它還在用舊設定。還是不行就 PowerShell wsl --shutdown。"
     }
    ],
    "group": "指令"
