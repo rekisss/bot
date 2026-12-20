@@ -37,7 +37,7 @@ import cv2
 import rclpy
 from rclpy.node import Node
 from rclpy.time import Time
-from sensor_msgs.msg import JointState, Image
+from sensor_msgs.msg import JointState, Image, CompressedImage
 from std_msgs.msg import Float64MultiArray
 from tf2_ros import Buffer, TransformListener
 from cv_bridge import CvBridge
@@ -72,7 +72,7 @@ TOOL = 'tool0'
 URDF_PATH = os.path.expanduser('~/ros2_ws/src/r005_arm/urdf/r005_arm.urdf')
 MAX_FACES = 450                             # 每個零件最多幾個三角形（太多 ESP32 會變慢）
 
-CAM_TOPIC = '/camera/image'                 # 相機影像的 topic
+CAM_TOPIC = '/camera/image/compressed'      # 相機影像的 topic（ESP32-CAM 送的 JPEG，12/21 改）
 CAM_FPS = 6
 CAM_W, CAM_H = 400, 300
 JPEG_QUALITY = 60
@@ -408,7 +408,7 @@ class PendantBridge(Node):
             self.chain, self.meshes = None, {}
 
         self.create_subscription(JointState, '/joint_states', self.on_joints, 10)
-        self.create_subscription(Image, CAM_TOPIC, self.on_image, 1)
+        self.create_subscription(CompressedImage, CAM_TOPIC, self.on_image, 1)
         self.create_subscription(Float64MultiArray, '/pendant/ghost', self.on_ghost_test, 10)
         if HAS_MOVEIT:
             self.create_subscription(DisplayTrajectory, '/display_planned_path', self.on_plan, 10)
@@ -779,11 +779,15 @@ class PendantBridge(Node):
     def send_image(self):
         if self.last_img is None or not self.tcp:
             return
-        img = self.cvb.imgmsg_to_cv2(self.last_img, 'bgr8')
+        buf = np.frombuffer(self.last_img.data, np.uint8)   # 收到的是 JPEG
+        img = cv2.imdecode(buf, cv2.IMREAD_COLOR)           # 解壓成影像
         self.last_img = None
+        if img is None:
+            return
         h, w = img.shape[:2]
-        k = min(CAM_W / w, CAM_H / h)                      # 等比例縮到 400×300 以內
-        img = cv2.resize(img, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA)
+        k = min(CAM_W / w, CAM_H / h, 1.0)                  # 縮到 400×300 以內，不放大
+        if k < 1.0:
+            img = cv2.resize(img, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA)
         ok, jpg = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
         if ok:
             self.tcp_send(b'I', jpg.tobytes())

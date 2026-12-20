@@ -71,7 +71,7 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 - 10 的「加練：夾爪朝下（姿態限制）」✅ 12/21 對完答案：tool0 (0.299, 0.003, 0.278)、四元數 ≈ [1,0,0,0]、J2+J3+J5 = −3.159
 - 下一步：11 深度相機避障（OctoMap），前置 `sudo apt install ros-jazzy-moveit-ros-perception`
 - 之後：12 物體辨識、13 夾力控制、14 觸覺夾爪實機 + AI。實體手臂還沒開始
-- 延伸 16 末端鏡頭（2026-12-21 A 過關）：ESP32-S3 CAM（OV3660）→ `esp32_cam.py` → `/camera/image/compressed`，**平常的 CycloneDDS 就收得到（12.7 Hz）**，`fastdds.sh` 不用。WSL 實際是 **NAT** 不是 mirrored（示教器自動連線要重測）。ESP32 的 IP 不固定（`.116`、`.114`），每次先查
+- 延伸 16 末端鏡頭（2026-12-21 A 過關）：ESP32-S3 CAM（OV3660）→ `esp32_cam.py` → `/camera/image/compressed`，**平常的 CycloneDDS 就收得到（12.7 Hz）**，`fastdds.sh` 不用。ESP32 的 IP 不固定（`.116`、`.114`），每次先查。**12/21 凌晨：WSL 已改回 mirrored**（示教器要），但 mirrored 下影像過不了 DDS（hz 沒數字、示教器相機 fps 0），A 調 DDS／B NAT+修示教器連線／C 影像走 TCP 待選（步驟 16 第 6-0-1 節）。示教器重燒過韌體、橋接改收 `/camera/image/compressed`、觸控待修
 
 ## 已知的坑（回答前先想一下是不是同一個）
 

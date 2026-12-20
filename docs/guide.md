@@ -18,7 +18,7 @@
 | **剛過關** | **[10 加練：夾爪朝下（姿態限制）](steps/10-r005-moveit.md#加練夾爪朝下姿態限制) ✅ 12/21**：位置差 1～3 mm、姿態差約 1°、J2+J3+J5 = −3.159（預測 ±π），自己算的全部對到 |
 | **下一步** | **[11｜深度相機避障](steps/11-octomap.md)**：先裝 `ros-jazzy-moveit-ros-perception` |
 | 之後 | 11 深度相機避障 → 12 物體辨識 → 13 夾力控制（模擬）→ 14 觸覺夾爪實機 + AI |
-| 實體 | 手臂還沒開始；STM32 控舵機、PWM、計時器中斷已過（12/17～18）；**末端鏡頭 ESP32-S3 CAM 接上 ROS ✅（[16](steps/16-esp32-camera.md)，12/21 用平常的 CycloneDDS 收到 12.7 Hz）**；WSL 現在是 NAT，示教器自動連線要重測 |
+| 實體 | 手臂還沒開始；STM32 控舵機、PWM、計時器中斷已過（12/17～18）；**末端鏡頭 ESP32-S3 CAM 接上 ROS ✅（[16](steps/16-esp32-camera.md)，NAT 下 12.7 Hz）**；**卡在網路取捨**：示教器要 mirrored，但 mirrored 下影像過不了 DDS（[16 第 6-0-1 節](steps/16-esp32-camera.md#6-0-1-改回-mirrored-之後1221-凌晨)，A／B／C 待選）；示教器觸控待修 |
 
 ---
 
@@ -42,8 +42,8 @@
 | 12 | [物體辨識](steps/12-object-detection.md) | 鏡頭找到物體 → 算出 3D 座標 → 手臂走到正上方 | ⬜ |
 | 13 | [夾力控制（模擬）](steps/13-grip-force.md) | 夾力穩在設定值，加雜訊也不抖 | ⬜ |
 | 14 | [觸覺夾爪實機 + AI](steps/14-tactile-learning.md) | 有觸覺 vs 無觸覺的成功率對照 | ⬜ |
-| 15 | [示教器（延伸）](steps/15-teach-pendant.md) | 小螢幕顯示 3D 手臂，FK 驗證 0.00 mm；從螢幕叫 MoveIt 規劃 → 執行 | 🟡 顯示、MoveIt 規劃執行、自動連線完成（12/07）；點動／急停待做 |
-| 16 | [末端鏡頭 ESP32-S3 CAM（延伸）](steps/16-esp32-camera.md) | 鏡頭 Wi-Fi 串流 → ROS topic，另一個程式收得到；Gazebo 裝分身鏡頭 | 🟡 A ✅（12/21，平常的 CycloneDDS 12.7 Hz）；B 分身 ⬜ |
+| 15 | [示教器（延伸）](steps/15-teach-pendant.md) | 小螢幕顯示 3D 手臂，FK 驗證 0.00 mm；從螢幕叫 MoveIt 規劃 → 執行 | 🟡 顯示、MoveIt 規劃執行、自動連線完成（12/07）；12/21 重燒韌體、橋接改收壓縮影像；觸控待修、相機頁受 DDS 問題影響；點動／急停待做 |
+| 16 | [末端鏡頭 ESP32-S3 CAM（延伸）](steps/16-esp32-camera.md) | 鏡頭 Wi-Fi 串流 → ROS topic，另一個程式收得到；Gazebo 裝分身鏡頭 | 🟡 A ✅（12/21，NAT 下 12.7 Hz）；mirrored 下影像過不了 DDS（待選方向）；B 分身 ⬜ |
 
 **時間預估**（每週 6–10 小時）：10 約 1–2 週、11 約 1 週、12 約 2 週、13 約 1–2 週、14 約 6 週。
 

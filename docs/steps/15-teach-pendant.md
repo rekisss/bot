@@ -4,7 +4,7 @@
 
 > 💡 **白話版**：手臂在電腦裡動，但我想要一台「拿在手上」的小螢幕：看得到手臂 3D 姿勢、關節角度、相機畫面，還能點一點叫 MoveIt 規劃、確認後才執行。這就是工廠手臂旁邊那台「示教器」的縮小版。它跟主線 10–14 平行，不影響進度，但用到的 FK、座標轉換、MoveIt action 都是主線會考的觀念。
 
-建立：2026-12-06　｜　版本：v5（加「移動」頁：示教器叫 MoveIt 規劃 → 確認 → 執行）
+建立：2026-12-06　｜　版本：v5（加「移動」頁：示教器叫 MoveIt 規劃 → 確認 → 執行）　｜　12/21：重新接線、重燒韌體、橋接改收 `/camera/image/compressed`；觸控待修
 
 > 給「完全沒碰過」的自己看：照順序做就能跑起來。卡住先看最後的「卡關紀錄」。
 > 程式檔：[`ws/pendant/pendant.ino`](../../ws/pendant/pendant.ino)、[`ws/pendant/pendant_bridge.py`](../../ws/pendant/pendant_bridge.py)（電腦上在 WSL `~/pendant/`）
@@ -199,13 +199,19 @@ ESP32 從收到的封包記住橋接程式的 IP 和 port，指令就回傳到�
 | 12/06 | 3D 點雲糊成一團 | 點和點之間有縫、前後疊在一起、手臂太小 | 改畫三角面 + 畫家演算法 + 打光 + 自動對焦 |
 | 12/07 | 螢幕沒東西，橋接沒有 `TCP 連上` | `ESP_IP` 少一段（寫成 192.168.119） | IP 一定是四組數字，照「系統」頁填 |
 | （預防） | 移動頁按了沒反應（標題一直是「規劃中」） | WSL2 的網路沒把 ESP32 回傳的封包轉進來 | 先確認橋接有印 `規劃群組`；還是不行就把 WSL2 改成 mirrored 網路模式 |
-
+| 12/21 | 示教器螢幕全白（不是黑底的介面） | 板子裡的程式被換掉了（12/17～18 做 STM32 UART 測試時用同一塊 ESP32-S3） | 重燒 `pendant.ino`（設定見第 4 節）。判斷法：示教器程式一開機是**黑底**「連線 Wi-Fi 中...」，全白 = 程式根本沒在畫 |
+| 12/21 | 燒錄時 `Could not open COM8, the port is busy or doesn't exist` | COM8 是鏡頭板的；或序列埠監控視窗佔住 | 關序列埠視窗、只插示教器、看連接埠選單哪個 COM 出現 |
+| 12/21 | 有介面但「等待電腦來找...」 | WSL 是 **NAT**（`hostname -I` 是 172.x），ESP32 的廣播進不來 | `.wslconfig` 改回 mirrored（見第 5 節前提）→ `wsl --shutdown` → `hostname -I` 變 192.168.1.x |
+| 12/21 | 改完 mirrored 還是等不到資料 | 橋接程式一啟動就當掉：`AttributeError: 'PendantBridge' object has no attribute 'send_image'` | 新貼的 `send_image` 縮排錯（跑出 class 外）→ `def` 前面剛好 4 格、跟 `def on_image` 對齊；先手動 `cd ~/pendant && python3 pendant_bridge.py` 看錯誤 |
+| 12/21 | 相機頁只出現一張靜止畫面、fps 0 | mirrored 模式下 DDS 傳不過影像這種大訊息（只偶爾擠過一張） | **未解**，見步驟 16 第 6-0 節的三個方向 |
+| 12/21 | 觸控沒反應 | 待查：螢幕 SDO 有沒有誤接、T_DIN／T_DO（16／17）有沒有接反 | **未解**；暫時可把 `int page = PG_SYS;` 改 `PG_CAM` 讓開機直接看相機頁 |
 ---
 
 ## 10. 下一步
 
 1. 螢幕 VCC 改接 5V
-2. Gazebo 加虛擬相機（URDF 加 link + `<sensor type="camera">` + gz_bridge 轉出 `/camera/image`）
+2. 相機頁：橋接已改收 ESP32-CAM 的 `/camera/image/compressed`（12/21），但 mirrored 下 DDS 傳不過影像（fps 0），要先解決步驟 16 第 6-0 節的網路取捨
+2-1. 觸控修好（12/21 重新接線後沒反應）
 3. ✅ 示教器 → MoveIt 規劃／執行（12/07）
 4. 接上 EC11 旋鈕：轉旋鈕移動目標點、縮放 3D 畫面
 5. 急停迴路：NC 接點控制繼電器切伺服電源，另一組 NC 接 ESP32

@@ -348,6 +348,34 @@ rmw_cyclonedds_cpp | file:///home/rekis/cyclonedds.xml |
 
 > ⚠️ 連帶影響：示教器的自動連線（12/07）是靠 mirrored 模式。現在是 NAT，示教器可能連不上了，要重新測。
 
+### 6-0-1 改回 mirrored 之後（12/21 凌晨）
+
+示教器要 mirrored 才連得上（NAT 下 `hostname -I` 是 `172.30.75.245`，ESP32 的廣播進不來）。改回 mirrored 的做法（在 **Ubuntu** 裡建檔最簡單，不會被存成 `.txt`）：
+
+```bash
+printf '[wsl2]\nnetworkingMode=mirrored\n' > /mnt/c/Users/User/.wslconfig && cat /mnt/c/Users/User/.wslconfig
+```
+
+系統管理員 PowerShell：`Set-NetFirewallHyperVVMSetting -Name '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -DefaultInboundAction Allow` → `wsl --shutdown`。確認：`wslinfo --networking-mode` 是 `mirrored`、`hostname -I` 是 `192.168.1.113`。
+
+結果：
+
+| | NAT | mirrored |
+| --- | --- | --- |
+| 示教器自動連線 | ❌ | ✅ |
+| 鏡頭 node 自己讀串流（⑤） | ✅ | ✅ |
+| 影像經 DDS 給別的程式（`hz`、示教器相機頁） | ✅ 12.7 Hz | ❌ `hz` 沒數字、示教器相機頁 fps 0（只擠過一張） |
+
+所以 **mirrored + CycloneDDS（只走 lo）時，小訊息（關節、位姿）傳得過去，影像這種大訊息傳不過去**。12/20 凌晨猜的「大訊息傳不過」是對的現象，只是那晚的環境太亂沒能確認。
+
+**待選的方向**（12/21 還沒決定）：
+
+| 方向 | 做法 | 優缺點 |
+| --- | --- | --- |
+| A. 留在 mirrored，調 CycloneDDS | 找出 mirrored 下大封包被丟的原因（`/big` 20 KB 字串測試） | 治本，不確定調不調得好 |
+| B. 留在 NAT，修示教器連線 | Windows port 轉發（`netsh interface portproxy`），或改成示教器主動連電腦 | DDS 完全不用動 |
+| C. 影像不走 DDS | 鏡頭 node 用 TCP 直接把 JPEG 給橋接程式 | 示教器一定看得到，但 YOLO 之後還是要 DDS 拿影像 |
+
 以下 6-1 ～ 6-5 是 12/20 凌晨的測試紀錄，留著當教訓。
 
 這一段是 12/20 凌晨卡最久的地方，**跟鏡頭和程式都無關**，是 WSL 的網路環境。照實記下來，下次接著查。
@@ -572,7 +600,7 @@ Gazebo 是模擬世界，實體鏡頭的畫面放不進去；做法是在 Gazebo
 ## 11. 下一步
 
 1. ✅ 確認哪個設定讓影像通的（12/21：平常的 CycloneDDS，見 6-0）
-2. **測示教器還連不連得上**（現在是 NAT，不是 12/07 設的 mirrored）
+2. ✅ 測示教器（12/21）：NAT 連不上、mirrored 連得上；但 mirrored 下影像過不了 DDS → **選 6-0-1 的 A / B / C**
 3. （之後）固定 IP（3-8 節），12/21 先不做
 4. 控制台改 VGA + Quality 10，`hz` 確認還有 10 Hz 以上
 5. 示教器相機頁改訂閱 `/camera/image/compressed`（`pendant_bridge.py` 本來就要轉 JPEG 給 ESP32，改完反而省一次解壓再壓縮），注意示教器用 CycloneDDS，跟鏡頭的 DDS 要一致
