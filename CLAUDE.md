@@ -71,7 +71,7 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 - 進行中：10 的「加練：夾爪朝下（姿態限制）」——程式寫好、規劃成功，12/08 Gazebo 因 GPU 斷線沒跑起來，**還沒對答案**
 - 下一步：11 深度相機避障（OctoMap），前置 `sudo apt install ros-jazzy-moveit-ros-perception`
 - 之後：12 物體辨識、13 夾力控制、14 觸覺夾爪實機 + AI。實體手臂還沒開始
-- 延伸 16 末端鏡頭（2026-12-20）：ESP32-S3 CAM（OV3660）→ `esp32_cam.py` → `/camera/image/compressed`，另一個終端機收到 14.4 Hz；**哪個 DDS 設定讓它通的還沒確認**（見 16 第 6 節）。WSL 是 mirrored 網路，CycloneDDS 只走 lo 時大訊息傳不過去
+- 延伸 16 末端鏡頭（2026-12-21 A 過關）：ESP32-S3 CAM（OV3660）→ `esp32_cam.py` → `/camera/image/compressed`，**平常的 CycloneDDS 就收得到（12.7 Hz）**，`fastdds.sh` 不用。WSL 實際是 **NAT** 不是 mirrored（示教器自動連線要重測）。ESP32 的 IP 不固定（`.116`、`.114`），每次先查
 
 ## 已知的坑（回答前先想一下是不是同一個）
 
@@ -84,7 +84,8 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 | `exit code -11` 收尾 | MoveItPy 關閉的已知問題 → `rclpy.shutdown()` 前加 `robot.shutdown()` |
 | Gazebo `D3D12: Removing Device` | WSL 與 Windows 顯示卡斷線 → PowerShell `wsl --shutdown` |
 | `ros2 topic list` / `ros2 daemon stop` 卡住 | daemon 卡死 → `pkill -9 -f _ros2_daemon`，指令加 `--no-daemon` |
-| 鏡頭 node 有送，另一個終端機收不到 | 兩邊 DDS 設定不一致或大訊息傳不過去 → 步驟 16 第 6 節 |
+| 鏡頭 node 有送，另一個終端機收不到 | 殘留程式 / daemon / 視窗設定不一致 → 砍 daemon，不行就 `wsl --shutdown`，用原本的 CycloneDDS 重測（步驟 16 第 6-0 節） |
+| 鏡頭 node `No route to host` | ESP32 IP 換了 → 序列埠看 IP，或 `ip neigh \| grep -i e0:72:a1` |
 | 換控制器後 `START_STATE_IN_COLLISION` | SRDF 的 `disable_collisions` 是 0 → Setup Assistant 重跑 Self-Collisions |
 
 完整清單在各步驟文件最下面的「卡關紀錄」和 `docs/notes.md`。

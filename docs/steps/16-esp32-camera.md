@@ -4,7 +4,7 @@
 
 > 💡 **白話版**：手臂最末端要裝一顆鏡頭（eye-in-hand），用 Wi-Fi 把畫面送回電腦，變成 ROS 的 topic，之後 12 的物體辨識、11 的避障都從這裡拿影像。這一步做的是「鏡頭 → Wi-Fi → ROS」這條路。Gazebo 裡也要裝一顆位置一樣的「分身鏡頭」，模擬和實機才能用同一套程式。
 
-建立：2026-12-19 ～ 12-20　｜　狀態：🟡 A（實體鏡頭 → ROS）✅ 收得到 14.4 Hz；DDS 設定是哪個讓它通的**還沒確認**；B（Gazebo 分身）⬜
+建立：2026-12-19 ～ 12-21　｜　狀態：✅ A（實體鏡頭 → ROS）過關：12/21 用**平常的 CycloneDDS** 重現成功（12.7 Hz）；B（Gazebo 分身）⬜
 
 > 給「完全沒碰過」的自己看：照順序做就能重做一次。卡住先看最後的「卡關紀錄」，這一步踩的坑很多。
 > 程式檔：
@@ -44,7 +44,7 @@ WSL2 ─ esp32_cam.py（ROS node）
 | 開發板 | ESP32-S3 CAM（12/18 買的），晶片 ESP32-S3 (QFN56) rev v0.2、**內建 8 MB PSRAM** |
 | 鏡頭 | **OV3660**（300 萬畫素）。原本以為是 OV2640，控制台標題寫 `ESP32 OV3660` 才知道 |
 | MAC | `e0:72:a1:fb:ff:cc`（路由器設 DHCP 保留用） |
-| IP | 12/19 是 `192.168.1.116`（拔插後可能會變，見卡關紀錄） |
+| IP | **不固定**，拔插後會變：12/19 是 `.116`、12/21 是 `.114`。每次先查（見 3-8） |
 | USB | 插的是晶片**原生 USB 孔**（燒錄 log 顯示 `USB mode: USB-Serial/JTAG`），電腦上是 COM8 |
 | 板子上的按鍵 | **沒有 RST 鍵** → 要重開就拔插 USB |
 | 一起買的 | VL53L5CX 8×8 測距模組（還沒接） |
@@ -136,8 +136,8 @@ void loop()  { Serial.println("hello"); delay(1000); }
 
 | 網址 | 是什麼 |
 | --- | --- |
-| `http://192.168.1.116` | 控制台（port 80）：解析度、畫質、亮度、翻轉。可以跟 ROS 同時開 |
-| `http://192.168.1.116:81/stream` | MJPEG 串流（port 81）：**同一時間只能給一個人** |
+| `http://192.168.1.<IP>` | 控制台（port 80）：解析度、畫質、亮度、翻轉。可以跟 ROS 同時開 |
+| `http://192.168.1.<IP>:81/stream` | MJPEG 串流（port 81）：**同一時間只能給一個人** |
 
 ![控制台](<../screenshots/57_鏡頭_CameraWebServer控制台_OV3660.png>)
 
@@ -162,9 +162,30 @@ void loop()  { Serial.println("hello"); delay(1000); }
 
 網頁改的設定重開就消失。要永久：`.ino` 的 `s->set_framesize(s, FRAMESIZE_QVGA);` 改成 `FRAMESIZE_VGA` 再燒。
 
-### 3-8 固定 IP
+### 3-8 IP 會變：每次怎麼查、之後怎麼固定
 
-拔插 ESP32 後 DHCP 可能發新 IP（12/20 遇到 `No route to host`）。路由器管理頁 →「DHCP 保留 / 靜態 IP 分配」→ MAC `e0:72:a1:fb:ff:cc` 綁 `192.168.1.116`。
+拔插 ESP32 後路由器（DHCP）可能發新 IP，node 會印 `No route to host`。12/21 決定**先不固定**，每次開工先查：
+
+| 方法 | 做法 |
+| --- | --- |
+| Arduino 序列埠（最準） | 連接埠選鏡頭板 → 序列埠監控視窗 115200 → `loop()` 每 2 秒印 `WiFi 狀態: 3  IP: 192.168.1.xxx` |
+| 用 MAC 找（不用開 Arduino） | `ip neigh \| grep -i e0:72:a1`，有印出來的話前面那串就是 IP |
+
+之後想固定，二選一：
+
+| | A. 路由器 DHCP 保留 | B. 寫死在 ESP32 程式 |
+| --- | --- | --- |
+| 做法 | 路由器管理頁（通常 `http://192.168.1.1`）→「DHCP 保留 / 靜態 IP 分配 / IP-MAC 綁定」→ MAC `e0:72:a1:fb:ff:cc` 綁一個 IP | `WiFi.begin()` 上一行加下面那段，重新燒錄 |
+| 需要 | 路由器帳密 | PowerShell `ipconfig` 查「預設閘道」；先 `ping -c 2 192.168.1.200` 確認沒人用 |
+| 缺點 | 每台路由器介面不同 | 換 Wi-Fi 環境要改程式 |
+
+```cpp
+  IPAddress local_IP(192, 168, 1, 200);
+  IPAddress gateway(192, 168, 1, 1);     // ← 換成 ipconfig 的預設閘道
+  IPAddress subnet(255, 255, 255, 0);
+  IPAddress dns(8, 8, 8, 8);
+  WiFi.config(local_IP, gateway, subnet, dns);
+```
 
 ---
 
@@ -302,7 +323,32 @@ ros2 run rqt_image_view rqt_image_view
 
 ---
 
-## 6. DDS 環境：為什麼另一個終端機一直收不到（還沒完全解開）
+## 6. DDS 環境：為什麼另一個終端機一直收不到（12/21 解開）
+
+### 6-0 結論（12/21）
+
+**平常的 CycloneDDS 就能用，不用 Fast DDS、不用 Discovery Server、不用 `fastdds.sh`。**
+
+12/21 開兩個乾淨的 Ubuntu 視窗、不 source `fastdds.sh`，`hz` 收到 12.7 Hz。同時查到：
+
+```
+$ wslinfo --networking-mode
+nat
+$ echo "$RMW_IMPLEMENTATION | $CYCLONEDDS_URI | $ROS_DISCOVERY_SERVER"
+rmw_cyclonedds_cpp | file:///home/rekis/cyclonedds.xml |
+```
+
+| 12/20 凌晨以為的 | 實際上 |
+| --- | --- |
+| WSL 是 mirrored 模式，大封包在 Windows 那層被丟掉 | WSL 是 **NAT**（`.wslconfig` 找不到，用的是預設值），mirrored 不是原因 |
+| CycloneDDS 傳不了大訊息，要換 Fast DDS | 不用換 |
+| **真正的原因（最可能）** | 好幾次 Ctrl+C / `Aborted` 留下的殘留程式、卡死的 ros2 daemon、各視窗設定不一致（有的 source 了 `fastdds.sh` 有的沒有），再加上中途改過 `cyclonedds.xml`，把環境搞亂了 |
+
+教訓：**環境怪怪的時候，先 `wsl --shutdown` 清乾淨、用最原始的設定測一次，再開始改設定**。12/20 是反過來，一邊改設定一邊測，改越多越亂。
+
+> ⚠️ 連帶影響：示教器的自動連線（12/07）是靠 mirrored 模式。現在是 NAT，示教器可能連不上了，要重新測。
+
+以下 6-1 ～ 6-5 是 12/20 凌晨的測試紀錄，留著當教訓。
 
 這一段是 12/20 凌晨卡最久的地方，**跟鏡頭和程式都無關**，是 WSL 的網路環境。照實記下來，下次接著查。
 
@@ -335,7 +381,8 @@ ros2 topic hz /big                      # 視窗 B
 | Fast DDS + `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` | ❌ | — | 12/07 也試過，不行 |
 | Fast DDS + Discovery Server | ❌ | — | |
 | Fast DDS + Discovery Server + `fastdds_lo.xml` | 沒測 talker | `topic list --no-daemon` 只看到自己 | |
-| 最後（設定未確認） | — | ✅ **14.4 Hz** | 見 6-4 |
+| 12/20 01:43 最後（設定未確認） | — | ✅ 14.4 Hz | 見 6-4 |
+| **12/21 平常的 CycloneDDS，乾淨的新視窗** | — | ✅ **12.7 Hz** | **答案**，見 6-0 |
 
 ### 6-3 試過的東西怎麼做（重做用）
 
@@ -364,7 +411,7 @@ cp ~/cyclonedds.xml.bak ~/cyclonedds.xml
 
 開新視窗、不要 source `fastdds.sh`，就是原本的設定。
 
-### 6-4 最後通了，但不知道是哪一步 → 下次開機先確認
+### 6-4 最後通了，但不知道是哪一步 →（12/21 已確認，見 6-0）
 
 12/20 01:43 終端機 2 收到 14.4 Hz，但當時開了很多視窗、改了很多次，**不確定是哪個設定讓它通的**。下次第一件事：
 
@@ -403,13 +450,14 @@ cp ~/cyclonedds.xml.bak ~/cyclonedds.xml
 
 ## 7. 每次使用（固定流程）
 
+0. 用平常的設定，兩個都是乾淨的新 Ubuntu 視窗，**不要** source `fastdds.sh`
 1. 拔插 ESP32，等 5 秒（清掉舊串流連線）
 2. 瀏覽器**不要**開 `:81/stream`
-3. 終端機 1：`ros2 run r005_apps esp32_cam --ros-args -p url:=http://192.168.1.116:81/stream` → 看到 ⑤
+3. 查 IP（3-8 節），終端機 1：`ros2 run r005_apps esp32_cam --ros-args -p url:=http://192.168.1.<IP>:81/stream` → 看到 ⑤
 4. 終端機 2：`ros2 topic hz /camera/image/compressed` → 有數字
 5. `ros2 run rqt_image_view rqt_image_view` → 選 `/camera/image/compressed`
 
-收不到 → 第 6 節；`No route to host` → 序列埠看新 IP。
+收不到 → 先 `pkill -9 -f _ros2_daemon`，還不行就 PowerShell `wsl --shutdown` 全部重開（第 6 節）；`No route to host` → IP 換了（3-8 節）。
 
 ---
 
@@ -514,6 +562,8 @@ Gazebo 是模擬世界，實體鏡頭的畫面放不進去；做法是在 Gazebo
 | 12/20 | 改送 `Image` 原始影像（230 KB）| 太大 | 改送 `CompressedImage`（6 KB），node 不用解壓 |
 | 12/20 | 改完 `.xml` 有些視窗收得到有些收不到 | 有的視窗沒重新 source、daemon 還是舊設定 | 每個視窗重新 `source ~/fastdds.sh` + 砍 daemon |
 | 12/20 | 把表格裡的 `→` 也打進指令 | `→` 是文件的「接著打下一行」 | 一行一行打，不要打箭頭 |
+| 12/21 | 又是 `No route to host` | 拔插後 IP 從 `.116` 變成 `.114` | 序列埠查新 IP；決定先不固定，每次查（3-8 節） |
+| 12/21 | 確認 12/20 是哪個設定讓影像通的 | `wslinfo` 是 **nat**，不是 mirrored | 平常的 CycloneDDS 就收到 12.7 Hz → 12/20 是殘留程式和設定混亂（6-0 節） |
 
 截圖：[57 控制台](<../screenshots/57_鏡頭_CameraWebServer控制台_OV3660.png>)、[58 node 有送但另一個終端機收不到](<../screenshots/58_鏡頭_卡關_node有送但另一個終端機收不到.png>)、[59 狀態訊息 ①～⑤](<../screenshots/59_鏡頭_esp32_cam狀態訊息1到5.png>)
 
@@ -521,9 +571,10 @@ Gazebo 是模擬世界，實體鏡頭的畫面放不進去；做法是在 Gazebo
 
 ## 11. 下一步
 
-1. 確認第 6-4 節：到底哪個設定讓影像通的，能重現才算過關
-2. 路由器設 DHCP 保留，IP 固定在 `192.168.1.116`
-3. 控制台改 VGA + Quality 10，`hz` 確認還有 10 Hz 以上
-4. 示教器相機頁改訂閱 `/camera/image/compressed`（`pendant_bridge.py` 本來就要轉 JPEG 給 ESP32，改完反而省一次解壓再壓縮），注意示教器用 CycloneDDS，跟鏡頭的 DDS 要一致
-5. B：Gazebo 分身鏡頭（第 9 節），順便自己推 optical frame 的 rpy、量 OV3660 視角
-6. 接 VL53L5CX 8×8 測距（深度），跟鏡頭一起裝在末端
+1. ✅ 確認哪個設定讓影像通的（12/21：平常的 CycloneDDS，見 6-0）
+2. **測示教器還連不連得上**（現在是 NAT，不是 12/07 設的 mirrored）
+3. （之後）固定 IP（3-8 節），12/21 先不做
+4. 控制台改 VGA + Quality 10，`hz` 確認還有 10 Hz 以上
+5. 示教器相機頁改訂閱 `/camera/image/compressed`（`pendant_bridge.py` 本來就要轉 JPEG 給 ESP32，改完反而省一次解壓再壓縮），注意示教器用 CycloneDDS，跟鏡頭的 DDS 要一致
+6. B：Gazebo 分身鏡頭（第 9 節），順便自己推 optical frame 的 rpy、量 OV3660 視角
+7. 接 VL53L5CX 8×8 測距（深度），跟鏡頭一起裝在末端

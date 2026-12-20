@@ -120,7 +120,7 @@ html{scroll-behavior:smooth}
 </head>
 <body>
 <div class="wrap"><header class="top" id="top"></header><main id="content" class="wrap-inner" style="display:flex;flex-direction:column;gap:44px"></main></div><div id="bar" hidden></div><script type="application/json" id="data">{
- "updated": "2026-12-20",
+ "updated": "2026-12-21",
  "sections": [
   {
    "id": "map",
@@ -872,7 +872,7 @@ html{scroll-behavior:smooth}
    "id": "camera",
    "title": "末端鏡頭（ESP32-S3 CAM）",
    "ordered": true,
-   "intro": "鏡頭用 Wi-Fi 把 MJPEG 串流送到 WSL，esp32_cam.py 切成一張張 JPEG 發到 /camera/image/compressed。詳細步驟和卡關紀錄看 docs/steps/16-esp32-camera.md。",
+   "intro": "鏡頭用 Wi-Fi 把 MJPEG 串流送到 WSL，esp32_cam.py 切成一張張 JPEG 發到 /camera/image/compressed。用平常的 CycloneDDS 就行（不要 source fastdds.sh）。ESP32 的 IP 不固定，下面的 192.168.1.114 每次先查。詳細步驟看 docs/steps/16-esp32-camera.md。",
    "cards": [
     {
      "id": "c52",
@@ -882,10 +882,10 @@ html{scroll-behavior:smooth}
      "blocks": [
       {
        "label": "每次",
-       "code": "1. 拔插 ESP32-S3 CAM，等 5 秒（清掉舊連線）\n2. 瀏覽器不要開 http://192.168.1.116:81/stream"
+       "code": "1. 拔插 ESP32-S3 CAM，等 5 秒（清掉舊連線）\n2. 瀏覽器不要開 :81/stream\n3. 查 IP：Arduino 序列埠（115200）每 2 秒印一次，或 Ubuntu：ip neigh | grep -i e0:72:a1"
       }
      ],
-     "note": "控制台 http://192.168.1.116（port 80）可以跟 ROS 同時開，用來改解析度、畫質。"
+     "note": "IP 12/19 是 .116、12/21 是 .114。控制台 http://192.168.1.\u003cIP>（port 80）可以跟 ROS 同時開，用來改解析度、畫質。"
     },
     {
      "id": "c53",
@@ -895,7 +895,7 @@ html{scroll-behavior:smooth}
      "blocks": [
       {
        "label": "Ubuntu 終端機",
-       "code": "ping -c 3 192.168.1.116\ncurl -m 3 http://192.168.1.116/status | head -c 150\ncurl -v -m 3 http://192.168.1.116:81/stream -o /tmp/stream.bin; ls -l /tmp/stream.bin"
+       "code": "ping -c 3 192.168.1.114\ncurl -m 3 http://192.168.1.114/status | head -c 150\ncurl -v -m 3 http://192.168.1.114:81/stream -o /tmp/stream.bin; ls -l /tmp/stream.bin"
       }
      ],
      "note": "curl 最後出現 timed out 是正常的；檔案幾百 KB 就是串流正常，0 byte 就拔插 ESP32。"
@@ -908,7 +908,7 @@ html{scroll-behavior:smooth}
      "blocks": [
       {
        "label": "終端機 1",
-       "code": "ros2 run r005_apps esp32_cam --ros-args -p url:=http://192.168.1.116:81/stream"
+       "code": "ros2 run r005_apps esp32_cam --ros-args -p url:=http://192.168.1.114:81/stream"
       }
      ],
      "note": "出現 No route to host：ESP32 的 IP 換了，Arduino 序列埠會每 2 秒印一次新 IP。"
@@ -924,7 +924,7 @@ html{scroll-behavior:smooth}
        "code": "ros2 topic hz /camera/image/compressed\nros2 run rqt_image_view rqt_image_view"
       }
      ],
-     "note": "rqt 左上角選 /camera/image/compressed。hz 沒數字見步驟 16 第 6 節（DDS 設定還在確認）。"
+     "note": "rqt 左上角選 /camera/image/compressed。hz 沒數字：先 pkill -9 -f _ros2_daemon，還不行就 PowerShell wsl --shutdown，全部重開再試。"
     }
    ],
    "group": "指令"
