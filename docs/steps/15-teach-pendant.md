@@ -47,22 +47,28 @@ Gazebo / 實機 ──/joint_states、/tf──▶ pendant_bridge.py（WSL2）
 
 螢幕和觸控**分開走兩組 SPI**（共用的話觸控讀不到，見卡關紀錄）。
 
-| 螢幕排針 | ESP32-S3 | 說明 |
-| --- | --- | --- |
-| VCC | 3V3（建議之後改 5V） | 模組吃 3.3–5V |
-| GND | GND | |
-| CS | GPIO 10 | 螢幕 SPI2 |
-| RESET | GPIO 9 | |
-| DC/RS | GPIO 8 | |
-| SDI (MOSI) | GPIO 11 | |
-| SCK | GPIO 12 | |
-| LED | 3V3 | 背光，不接會全黑 |
-| SDO (MISO) | **不接** | 接了會干擾 |
-| T_CLK | GPIO 15 | 觸控 SPI3 |
-| T_DIN | GPIO 16 | |
-| T_DO | GPIO 17 | |
-| T_CS | GPIO 18 | |
-| T_IRQ | GPIO 7 | 程式目前沒用到 |
+表格順序 = **螢幕排針從左到右的實際順序**，照著一支一支接就不會錯。
+
+| 第幾支 | 螢幕排針 | ESP32-S3 | 說明 |
+| --- | --- | --- | --- |
+| 1 | VCC | 3V3（建議之後改 5V） | 模組吃 3.3–5V |
+| 2 | GND | GND | |
+| 3 | CS | GPIO 10 | 螢幕 SPI2 |
+| 4 | RESET | GPIO 9 | |
+| 5 | DC/RS | GPIO 8 | |
+| 6 | SDI (MOSI) | GPIO 11 | |
+| 7 | SCK | GPIO 12 | |
+| 8 | LED | 3V3 | 背光，不接會全黑 |
+| 9 | SDO (MISO) | **不接** | 接了會干擾 |
+| 10 | T_CLK | GPIO 15 | 觸控 SPI3 |
+| 11 | T_CS | **GPIO 18** | 注意：排針上 T_CS 在 T_DIN 前面 |
+| 12 | T_DIN | GPIO 16 | |
+| 13 | T_DO | GPIO 17 | |
+| 14 | T_IRQ | GPIO 7（可不接） | 程式目前沒用到 |
+
+> 觸控 4 條在 ESP32 上是連續的 15、16、17、18，但螢幕那端是 T_CLK、T_CS、T_DIN、T_DO，**兩邊順序不同，線會交叉是正常的**。照位置一對一接（15、16、17、18）會三條全錯。
+>
+> ESP32 上排（USB 朝左，從右往左）：`3V3 3V3 RST 4 5 6 7 15 16 17 18 8 46 3 9 10 11 12 13 14 5Vin GND`
 
 **不能接的腳（N16R8）**：35、36、37（被 PSRAM 用掉）、0、3、45、46（開機用）、19、20（USB）、43、44（序列埠）。
 > 接到 GPIO 0 會開機直接進燒錄模式（`boot:0x0 DOWNLOAD`），程式不會跑。
@@ -204,7 +210,7 @@ ESP32 從收到的封包記住橋接程式的 IP 和 port，指令就回傳到�
 | 12/21 | 有介面但「等待電腦來找...」 | WSL 是 **NAT**（`hostname -I` 是 172.x），ESP32 的廣播進不來 | `.wslconfig` 改回 mirrored（見第 5 節前提）→ `wsl --shutdown` → `hostname -I` 變 192.168.1.x |
 | 12/21 | 改完 mirrored 還是等不到資料 | 橋接程式一啟動就當掉：`AttributeError: 'PendantBridge' object has no attribute 'send_image'` | 新貼的 `send_image` 縮排錯（跑出 class 外）→ `def` 前面剛好 4 格、跟 `def on_image` 對齊；先手動 `cd ~/pendant && python3 pendant_bridge.py` 看錯誤 |
 | 12/21 | 相機頁只出現一張靜止畫面、fps 0 | mirrored 模式下 DDS 傳不過影像這種大訊息（只偶爾擠過一張） | **未解**，見步驟 16 第 6-0 節的三個方向 |
-| 12/21 | 觸控沒反應 | 待查：螢幕 SDO 有沒有誤接、T_DIN／T_DO（16／17）有沒有接反 | **未解**；暫時可把 `int page = PG_SYS;` 改 `PG_CAM` 讓開機直接看相機頁 |
+| 12/21 | 觸控沒反應，`touch_test` 讀到 x、y、z1 全是 0；手碰到背面接腳數字會跳 | 觸控線沒接觸到（腳懸空）＋排針上 T_CS 在 T_DIN 前面，照位置接會接錯 | 照第 3 節「排針順序」表重接，觸控 4 條換新杜邦線並拉一下確認卡緊 → ✅ 有反應。中途螢幕忽白忽好也是同一種接觸不良 |
 ---
 
 ## 10. 下一步
