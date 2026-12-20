@@ -2,7 +2,7 @@
 
 > 🧭 [總操作手冊](guide.md) · [從零看懂](basics.md) · [詳細步驟 01–14](steps/) · [學習整理](notes.md) · [學習歷程](portfolio.md) · [專題論文](thesis.md) · [IK 練習](../ik/) · [指令網站](https://rekisss.github.io/bot/)
 
-最後更新：2026-12-01
+最後更新：2026-12-20
 
 **這份是整個專題的入口。** 要做什麼都先看這裡：現在在哪一步、下一步點哪份文件、卡住怎麼辦、做完怎麼記錄。
 
@@ -18,7 +18,7 @@
 | **進行中** | **[10 加練：夾爪朝下（姿態限制）](steps/10-r005-moveit.md#加練夾爪朝下姿態限制)**：程式寫好、規劃成功，等 Gazebo 正常時跑一次對答案 |
 | **下一步** | **[11｜深度相機避障](steps/11-octomap.md)**：先裝 `ros-jazzy-moveit-ros-perception` |
 | 之後 | 11 深度相機避障 → 12 物體辨識 → 13 夾力控制（模擬）→ 14 觸覺夾爪實機 + AI |
-| 實體 | 還沒開始，現在全部以模擬為主 |
+| 實體 | 手臂還沒開始；STM32 控舵機、PWM、計時器中斷已過（12/17～18）；**末端鏡頭 ESP32-S3 CAM 接上 ROS（[16](steps/16-esp32-camera.md)，12/20 收到 14.4 Hz，DDS 設定待確認）** |
 
 ---
 
@@ -43,6 +43,7 @@
 | 13 | [夾力控制（模擬）](steps/13-grip-force.md) | 夾力穩在設定值，加雜訊也不抖 | ⬜ |
 | 14 | [觸覺夾爪實機 + AI](steps/14-tactile-learning.md) | 有觸覺 vs 無觸覺的成功率對照 | ⬜ |
 | 15 | [示教器（延伸）](steps/15-teach-pendant.md) | 小螢幕顯示 3D 手臂，FK 驗證 0.00 mm；從螢幕叫 MoveIt 規劃 → 執行 | 🟡 顯示、MoveIt 規劃執行、自動連線完成（12/07）；點動／急停待做 |
+| 16 | [末端鏡頭 ESP32-S3 CAM（延伸）](steps/16-esp32-camera.md) | 鏡頭 Wi-Fi 串流 → ROS topic，另一個程式收得到；Gazebo 裝分身鏡頭 | 🟡 A 收到 14.4 Hz（12/20），哪個 DDS 設定讓它通的待確認；B 分身 ⬜ |
 
 **時間預估**（每週 6–10 小時）：10 約 1–2 週、11 約 1 週、12 約 2 週、13 約 1–2 週、14 約 6 週。
 
@@ -165,6 +166,9 @@ chmod +x ~/bot/tools/sync.sh
 | Gazebo / RViz 黑畫面 | `gz sim --render-engine ogre`；確認 `echo $GALLIUM_DRIVER` 是 `d3d12` |
 | MoveIt `Didn't receive robot state` | `ros2 param set /move_group use_sim_time true` |
 | 貼上的東西亂掉 | 先 `Ctrl+C` 清空那一行，一次貼一行 |
+| `ros2 topic list` 卡住（連 `/rosout` 都沒有）、`ros2 daemon stop` 也卡住 | daemon 卡死：`pkill -9 -f _ros2_daemon`；指令加 `--no-daemon` |
+| `ros2 run` 之後打的指令都沒反應 | `ros2 run` / `launch` / `topic hz` 會佔住視窗 → 另開一個終端機 |
+| 一個 node 有在送，另一個視窗收不到 | 兩個視窗的 DDS 設定不一樣（`echo $RMW_IMPLEMENTATION` 比對）、daemon 是舊的、或大訊息傳不過去 → 見 [16 第 6 節](steps/16-esp32-camera.md#6-dds-環境為什麼另一個終端機一直收不到還沒完全解開) |
 
 ---
 

@@ -1,4 +1,4 @@
-# 詳細步驟 01–14
+# 詳細步驟 01–16
 
 > 🧭 [總操作手冊](../guide.md) · [從零看懂](../basics.md) · [學習整理](../notes.md) · [學習歷程](../portfolio.md) · [專題論文](../thesis.md) · [指令網站](https://rekisss.github.io/bot/)
 
@@ -33,6 +33,7 @@
 | # | 主題 | 日期 | 成果 |
 | --- | --- | --- | --- |
 | 15 | [示教器：ESP32-S3 小螢幕 × ROS 2](15-teach-pendant.md) | 12/06 ～ 12/07 | 觸控螢幕顯示 3D 手臂、關節、末端座標、相機；FK 自我驗證 0.00 mm；可叫 MoveIt 規劃 → 確認 → 執行（待實測） |
+| 16 | [末端鏡頭：ESP32-S3 CAM × ROS 2](16-esp32-camera.md) | 12/19 ～ 12/20 | OV3660 Wi-Fi 串流 → `esp32_cam.py` 自己切 JPEG → `/camera/image/compressed`，另一個終端機收到 14.4 Hz；DDS 設定待確認；Gazebo 分身待做 |
 
 **從哪開始**：先看[總操作手冊](../guide.md)的「現在在哪」。觀念整理看 [notes.md](../notes.md)，學習時間軸與反思看 [portfolio.md](../portfolio.md)，常用指令看[網站](https://rekisss.github.io/bot/)。
 
