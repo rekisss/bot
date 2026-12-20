@@ -4,7 +4,7 @@
 
 > 💡 **白話版**：手臂在電腦裡動，但我想要一台「拿在手上」的小螢幕：看得到手臂 3D 姿勢、關節角度、相機畫面，還能點一點叫 MoveIt 規劃、確認後才執行。這就是工廠手臂旁邊那台「示教器」的縮小版。它跟主線 10–14 平行，不影響進度，但用到的 FK、座標轉換、MoveIt action 都是主線會考的觀念。
 
-建立：2026-12-06　｜　版本：v5（加「移動」頁：示教器叫 MoveIt 規劃 → 確認 → 執行）　｜　12/21：重新接線、重燒韌體、橋接改收 `/camera/image/compressed`；觸控待修
+建立：2026-12-06　｜　版本：v5（加「移動」頁：示教器叫 MoveIt 規劃 → 確認 → 執行）　｜　12/21：重新接線、重燒韌體、橋接改收 `/camera/image/compressed`；觸控 ✅ 修好（接線，見第 3 節）
 
 > 給「完全沒碰過」的自己看：照順序做就能跑起來。卡住先看最後的「卡關紀錄」。
 > 程式檔：[`ws/pendant/pendant.ino`](../../ws/pendant/pendant.ino)、[`ws/pendant/pendant_bridge.py`](../../ws/pendant/pendant_bridge.py)（電腦上在 WSL `~/pendant/`）
