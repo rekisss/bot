@@ -14,8 +14,8 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 已完成 | 環境、ROS 2、URDF/Gazebo、感測器、教材手臂（ros2_control、IK、MoveIt、Pick & Place 誤差約 1 cm）、r005 雙臂在 Gazebo 跳舞、兩桿 IK 選解動畫、**r005 接 MoveIt（Python 下座標 ✅ 12/07）**、示教器自動連線 |
-| **進行中** | **[10 加練：夾爪朝下（姿態限制）](steps/10-r005-moveit.md#加練夾爪朝下姿態限制)**：程式寫好、規劃成功，等 Gazebo 正常時跑一次對答案 |
+| 已完成 | 環境、ROS 2、URDF/Gazebo、感測器、教材手臂（ros2_control、IK、MoveIt、Pick & Place 誤差約 1 cm）、r005 雙臂在 Gazebo 跳舞、兩桿 IK 選解動畫、**r005 接 MoveIt（Python 下座標 ✅ 12/07、夾爪朝下 ✅ 12/21）**、示教器自動連線（12/07；WSL 現在是 NAT，要重測） |
+| **剛過關** | **[10 加練：夾爪朝下（姿態限制）](steps/10-r005-moveit.md#加練夾爪朝下姿態限制) ✅ 12/21**：位置差 1～3 mm、姿態差約 1°、J2+J3+J5 = −3.159（預測 ±π），自己算的全部對到 |
 | **下一步** | **[11｜深度相機避障](steps/11-octomap.md)**：先裝 `ros-jazzy-moveit-ros-perception` |
 | 之後 | 11 深度相機避障 → 12 物體辨識 → 13 夾力控制（模擬）→ 14 觸覺夾爪實機 + AI |
 | 實體 | 手臂還沒開始；STM32 控舵機、PWM、計時器中斷已過（12/17～18）；**末端鏡頭 ESP32-S3 CAM 接上 ROS ✅（[16](steps/16-esp32-camera.md)，12/21 用平常的 CycloneDDS 收到 12.7 Hz）**；WSL 現在是 NAT，示教器自動連線要重測 |
@@ -37,7 +37,7 @@
 | 07 | [MoveIt 2](steps/07-moveit.md) | Python 下座標，手臂繞過障礙物 | ✅ |
 | 08 | [Pick & Place](steps/08-pick-and-place.md) | 夾起方塊放到指定位置 | ✅ |
 | 09 | [自己的手臂 r005](steps/09-r005-arm.md) | SolidWorks → URDF → Gazebo 雙臂 | ✅ |
-| 10 | [r005 接 MoveIt](steps/10-r005-moveit.md) | 用 Python 讓 r005 走到指定座標 | ✅（12/07）；加練姿態限制 🟡 |
+| 10 | [r005 接 MoveIt](steps/10-r005-moveit.md) | 用 Python 讓 r005 走到指定座標 | ✅（12/07）；加練姿態限制 ✅（12/21） |
 | 11 | [深度相機避障](steps/11-octomap.md) | 放箱子擋路，手臂自己繞過（沒手動加障礙物） | ⬜ **下一步** |
 | 12 | [物體辨識](steps/12-object-detection.md) | 鏡頭找到物體 → 算出 3D 座標 → 手臂走到正上方 | ⬜ |
 | 13 | [夾力控制（模擬）](steps/13-grip-force.md) | 夾力穩在設定值，加雜訊也不抖 | ⬜ |
