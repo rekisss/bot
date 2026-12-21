@@ -58,7 +58,8 @@ def command_for(key, args):
     if key == 'view_sim':
         return WS + 'ros2 run rqt_image_view rqt_image_view /camera/image'
     if key == 'view_cam':
-        return WS + 'ros2 run rqt_image_view rqt_image_view /camera/image/compressed'
+        # 直接給 .../compressed 會跳 image_transport 警告；不給 topic，在左上下拉選單選比較穩
+        return WS + 'echo "左上下拉選單選 /camera/image/compressed（沒出現就按旁邊的重新整理）" && ros2 run rqt_image_view rqt_image_view'
     if key == 'hz':
         topic = args[0] if args else '/camera/image'
         return WS + f'ros2 topic hz {topic}'
