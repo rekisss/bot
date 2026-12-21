@@ -46,8 +46,12 @@ def find_cam_ip():
 # ---------------------------------------------------------------------------
 def command_for(key, args):
     if key == 'clean':
-        return ('~/clean.sh 2>/dev/null; pkill -9 -f "gz sim"; pkill -9 -f _ros2_daemon; '
-                'echo; echo "✔ 清乾淨了（RMW = $RMW_IMPLEMENTATION）"')
+        return ('~/clean.sh 2>/dev/null; '
+                'pkill -9 -f "gz sim"; pkill -9 -f "gz-sim"; pkill -9 -f gzserver; pkill -9 -f gzclient; '
+                'pkill -9 -f ros_gz; pkill -9 -f move_group; pkill -9 -f rviz2; pkill -9 -f pendant_bridge; '
+                'pkill -9 -f locate_object; pkill -9 -f _ros2_daemon; sleep 1; '
+                'echo; echo "還活著的（應該是空的）："; pgrep -af "gz|rviz2|move_group|pendant_bridge" | grep -v pgrep; '
+                'echo "✔ 清完了（RMW = $RMW_IMPLEMENTATION）"')
     if key == 'start_all':
         return WS + 'ros2 launch r005_moveit_config start_all.launch.py'
     if key == 'cam':
