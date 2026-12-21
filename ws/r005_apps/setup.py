@@ -28,6 +28,8 @@ setup(
                 'console_scripts': [
             'r005_goto = r005_apps.r005_goto:main',
             'esp32_cam = r005_apps.esp32_cam:main',
+            'locate_object = r005_apps.locate_object:main',
+            'goto_target = r005_apps.goto_target:main',
         ],
     },
 )
