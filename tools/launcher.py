@@ -22,8 +22,8 @@ DISTRO = os.environ.get('WSL_DISTRO_NAME', 'Ubuntu-24.04')
 WS = 'conda deactivate 2>/dev/null; cd ~/ros2_ws && source install/setup.bash && '
 
 BOX_SDF = ('<sdf version="1.9"><model name="{n}"><static>true</static><link name="l">'
-           '<collision name="c"><geometry><box><size>0.04 0.04 0.04</size></box></geometry></collision>'
-           '<visual name="v"><geometry><box><size>0.04 0.04 0.04</size></box></geometry>'
+           '<collision name="c"><geometry><box><size>{a} {b} {c}</size></box></geometry></collision>'
+           '<visual name="v"><geometry><box><size>{a} {b} {c}</size></box></geometry>'
            '<material><ambient>1 0 0 1</ambient><diffuse>1 0 0 1</diffuse></material></visual>'
            '</link></model></sdf>')
 
@@ -64,11 +64,12 @@ def command_for(key, args):
         topic = args[0] if args else '/camera/image'
         return WS + f'ros2 topic hz {topic}'
     if key == 'box':
-        x, y = (args + ['0.1', '0.25'])[:2]
+        x, y, a, b, c = (args + ['0.1', '0.25', '0.04', '0.04', '0.04'][len(args):])[:5]
         name = f'red_{int(time.time()) % 100000}'
-        sdf = BOX_SDF.format(n=name)
-        return WS + (f"ros2 run ros_gz_sim create -name {name} -x {x} -y {y} -z 0.02 -string '{sdf}' "
-                     f"&& echo '✔ 放好紅方塊 {name} 在 ({x}, {y})'")
+        sdf = BOX_SDF.format(n=name, a=a, b=b, c=c)
+        z = float(c) / 2                          # 放在地上：中心高度 = 高的一半
+        return WS + (f"ros2 run ros_gz_sim create -name {name} -x {x} -y {y} -z {z} -string '{sdf}' "
+                     f"&& echo '✔ 放好紅方塊 {name}：位置 ({x}, {y})、大小 {a} × {b} × {c} m'")
     if key == 'locate':
         return WS + 'ros2 run r005_apps locate_object --ros-args -p use_sim_time:=true'
     if key == 'goto':
@@ -186,10 +187,17 @@ def gui():
     bx = ttk.Entry(f, width=8); bx.insert(0, '0.1'); bx.grid(row=1, column=0, sticky='e', padx=6)
     ttk.Label(f, text='y').grid(row=1, column=1, sticky='w', padx=6)
     by = ttk.Entry(f, width=8); by.insert(0, '0.25'); by.grid(row=1, column=1, sticky='e', padx=6)
-    btn(f, '放紅方塊', 'box', 2, 0, lambda: [bx.get().strip(), by.get().strip()])
-    btn(f, '辨識（locate_object）', 'locate', 2, 1)
-    btn(f, '手臂走過去（goto_target）', 'goto', 3, 0, span=2)
-    ttk.Label(f, text='相機只看得到 x < 0.17；手臂擋住方塊時辨識不會印').grid(row=4, column=0, columnspan=2, padx=6, sticky='w')
+    sz = ttk.Frame(f); sz.grid(row=2, column=0, columnspan=2, sticky='w', padx=6)
+    ttk.Label(sz, text='大小（公尺）長').pack(side='left')
+    sa = ttk.Entry(sz, width=6); sa.insert(0, '0.04'); sa.pack(side='left')
+    ttk.Label(sz, text=' 寬').pack(side='left')
+    sb = ttk.Entry(sz, width=6); sb.insert(0, '0.04'); sb.pack(side='left')
+    ttk.Label(sz, text=' 高').pack(side='left')
+    sc = ttk.Entry(sz, width=6); sc.insert(0, '0.04'); sc.pack(side='left')
+    btn(f, '放紅方塊', 'box', 5, 0, lambda: [e.get().strip() for e in (bx, by, sa, sb, sc)])
+    btn(f, '辨識（locate_object）', 'locate', 5, 1)
+    btn(f, '手臂走過去（goto_target）', 'goto', 6, 0, span=2)
+    ttk.Label(f, text='相機只看得到 x < 0.17；手臂擋住方塊時辨識不會印').grid(row=7, column=0, columnspan=2, padx=6, sticky='w')
 
     f = group('③ ESP32 鏡頭（步驟 16）', 2)
     ttk.Label(f, text='IP（空白 = 自動找）').grid(row=0, column=0, sticky='w', padx=6)
