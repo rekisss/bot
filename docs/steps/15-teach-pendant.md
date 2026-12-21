@@ -43,6 +43,26 @@ Gazebo / 實機 ──/joint_states、/tf──▶ pendant_bridge.py（WSL2）
 
 ---
 
+## v7（12/22 凌晨，進行中，[PR #7](https://github.com/rekisss/bot/pull/7)）
+
+作者覺得只有 3D、相機常用 → 左邊欄改成 **3D／相機／儀表／任務／示教／辨識**。程式在 `pendant-v7` 分支（韌體 `ws/pendant/pendant.ino`、橋接 `ws/pendant/pendant_bridge.py`）。
+
+| 頁 | 做什麼 | 狀態 |
+| --- | --- | --- |
+| 儀表 | 關節＋末端＋系統合併一頁 | ✅ 燒錄看得到 |
+| 任務 | 回原點、夾爪朝下、辨識＋走過去（橋接自動開 `locate_object`）、停止、執行（先看殘影） | 🟡 走到物體 OK；之後回原點 99999（見下面 OctoMap 殘影） |
+| 示教 | 記錄這點／刪最後／清空／播放（點存 `~/pendant/teach_points.json`） | 🟡 記錄 OK；播放先 -4、再「沒等手臂到就下一點」→ 已改成等 6 軸誤差 < 2° |
+| 辨識 | 相機畫面框物體、座標、走過去 | ⬜ |
+
+12/22 凌晨的坑：
+- 按鈕沒反應 → `start_all` 跑的還是舊橋接（換檔案不會自動套用）→ 清理後重開
+- 播放 `-4`：Gazebo 比真實時間慢 → `start_all` 加 `trajectory_execution.allowed_execution_duration_scaling: 2.0`、`allowed_goal_duration_margin: 2.0`、`allowed_start_tolerance: 0.05`
+- 「執行完成」≠ 手臂到了 → 播放改成看 `/joint_states` 等真的到
+- 走到物體後回原點 **99999**：RViz 看到 OctoMap 裡有**手臂之前姿勢的殘影**（綠黃色一大團，形狀就是直立的手臂）→ 原點被自己的影子佔住。暫時：RViz「Clear octomap」；橋接已加「規劃失敗 → 清 OctoMap → 1.5 秒後重試」。**下次要從根本解：手臂移動時 OctoMap 沒扣乾淨**
+- Gazebo `Failed to create OpenGL context` → `wsl --shutdown`
+
+---
+
 ## 3. 接線（最終版）
 
 螢幕和觸控**分開走兩組 SPI**（共用的話觸控讀不到，見卡關紀錄）。
