@@ -18,13 +18,17 @@ class View(Node):
     def __init__(self, topic):
         super().__init__('view_compressed')
         self.img, self.n, self.t0, self.fps = None, 0, time.time(), 0.0
+        self.got, self.bad = 0, 0
+        self.create_timer(2.0, lambda: self.get_logger().info(f'收到 {self.got} 張、解不開 {self.bad} 張'))
         self.create_subscription(CompressedImage, topic, self.cb, qos_profile_sensor_data)
         self.create_subscription(CompressedImage, topic, self.cb, 10)   # reliable 的 publisher 也收得到
         self.get_logger().info(f'看 {topic}（按 q 關掉）')
 
     def cb(self, msg):
-        img = cv2.imdecode(np.frombuffer(msg.data, np.uint8), cv2.IMREAD_COLOR)
+        self.got += 1
+        img = cv2.imdecode(np.frombuffer(bytes(msg.data), np.uint8), cv2.IMREAD_COLOR)
         if img is None:
+            self.bad += 1
             return
         self.img = img
         self.n += 1
