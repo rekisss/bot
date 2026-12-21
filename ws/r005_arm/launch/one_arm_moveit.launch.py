@@ -31,11 +31,15 @@ def generate_launch_description():
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(
                 get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')),
-            launch_arguments={'gz_args': 'empty.sdf -r'}.items()),
+            launch_arguments={'gz_args': os.path.join(pkg, 'worlds', 'r005.sdf') + ' -r'}.items()),
 
         # ⏰ Gazebo 的時間 → ROS
         Node(package='ros_gz_bridge', executable='parameter_bridge',
-             arguments=['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock']),
+             arguments=['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',
+                        '/camera/points@sensor_msgs/msg/PointCloud2[gz.msgs.PointCloudPacked',
+                        '/camera/image@sensor_msgs/msg/Image[gz.msgs.Image',
+                        '/camera/depth_image@sensor_msgs/msg/Image[gz.msgs.Image',
+                        '/camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo']),
 
         # 📢 唯一一個 robot_state_publisher：發 /robot_description 和 TF
         Node(package='robot_state_publisher', executable='robot_state_publisher',

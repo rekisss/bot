@@ -191,7 +191,7 @@
     <origin xyz="0 0 0.0125" rpy="0 0 0"/>
   </joint>
   <link name="tool0"/>
-
+  
   <!-- 🧠 ros2_control：哪些關節要控制、怎麼控制（命令=位置，回報=位置+速度） -->
   <ros2_control name="GazeboSimSystem" type="system">
     <hardware>
@@ -237,4 +237,35 @@
     </plugin>
   </gazebo>
 
+
+  <!-- ===== 步驟 11：固定的深度相機（底座前上方，往下斜看工作區） ===== -->
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="0.6 0 0.8" rpy="0 0.6 3.1416"/>
+  </joint>
+  <link name="camera_link">
+    <visual><geometry><box size="0.03 0.1 0.03"/></geometry></visual>
+  </link>
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_link_optical"/>
+    <origin xyz="0 0 0" rpy="-1.5708 0 -1.5708"/>
+  </joint>
+  <link name="camera_link_optical"/>
+
+  <gazebo reference="camera_link">
+    <sensor name="rgbd_camera" type="rgbd_camera">
+      <camera>
+        <horizontal_fov>1.25</horizontal_fov>
+        <image><width>320</width><height>240</height></image>
+        <clip><near>0.1</near><far>3.0</far></clip>
+        <optical_frame_id>camera_link</optical_frame_id>
+      </camera>
+      <always_on>1</always_on>
+      <update_rate>10</update_rate>
+      <visualize>false</visualize>
+      <topic>camera</topic>
+    </sensor>
+  </gazebo>
 </robot>

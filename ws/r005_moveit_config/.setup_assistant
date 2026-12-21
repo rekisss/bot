@@ -1,0 +1,10 @@
+moveit_setup_assistant_config:
+  urdf:
+    package: r005_arm
+    relative_path: urdf/r005_arm.urdf
+  srdf:
+    relative_path: config/r005_arm.srdf
+  package_settings:
+    author_name: Patrick
+    author_email: patrick92105039@gmail.com
+    generated_timestamp: 1796453005

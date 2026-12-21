@@ -1,0 +1,14 @@
+alias ll='ls -alF'
+alias la='ls -A'
+alias l='ls -CF'
+alias alert='notify-send --urgency=low -i "$([ $? = 0 ] && echo terminal || echo error)" "$(history|tail -n1|sed -e '\''s/^\s*[0-9]\+\s*//;s/[;&|]\s*alert$//'\'')"'
+export GALLIUM_DRIVER=d3d12
+alias rb='cd ~/ros2_ws && colcon build --symlink-install && source install/setup.bash'
+alias ws='cd ~/ros2_ws/src/Week-9-10-Simple-arm'
+alias cb='cd ~/ros2_ws && colcon build --symlink-install && source install/setup.bash'
+alias armstart='ros2 launch bme_ros2_simple_arm_moveit_config start_all.launch.py'
+alias armpick='ros2 launch bme_ros2_simple_arm_moveit_config pick_place.launch.py'
+alias nodes='ros2 node list'
+export GZ_SIM_RESOURCE_PATH=~/gazebo_models
+export GZ_IP=127.0.0.1
+export LIBGL_ALWAYS_SOFTWARE=1

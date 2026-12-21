@@ -1,0 +1,24 @@
+# MoveIt uses this configuration for controller management
+
+trajectory_execution:
+  allowed_execution_duration_scaling: 3.0   # 預設 1.2，Gazebo 跑得慢，多給時間
+  allowed_goal_duration_margin: 2.0         # 走完後再多等 2 秒
+  allowed_start_tolerance: 0.05             # 起點容許差 0.05 rad（約 3°）
+
+moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControllerManager
+
+moveit_simple_controller_manager:
+  controller_names:
+    - arm_controller
+
+  arm_controller:
+    type: FollowJointTrajectory
+    joints:
+      - joint1
+      - joint2
+      - joint3
+      - joint4
+      - joint5
+      - joint6
+    action_ns: follow_joint_trajectory
+    default: true

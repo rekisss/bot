@@ -6,6 +6,7 @@ ros2 launch r005_moveit_config start_all.launch.py
 不用再開一個終端機跑 ros2 param set（重開 move_group 也不會忘）。
 """
 import os
+from launch.actions import ExecuteProcess
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, TimerAction
@@ -17,7 +18,7 @@ from moveit_configs_utils import MoveItConfigsBuilder
 def generate_launch_description():
     moveit_config = MoveItConfigsBuilder(
         'r005_arm', package_name='r005_moveit_config'
-    ).to_moveit_configs()
+    ).sensors_3d(file_path='config/sensors_3d.yaml').to_moveit_configs()
 
     # ① Gazebo + robot_state_publisher + JointTrajectoryController（不開它自己的 RViz）
     gazebo = IncludeLaunchDescription(
@@ -31,7 +32,8 @@ def generate_launch_description():
         package='moveit_ros_move_group',
         executable='move_group',
         output='screen',
-        parameters=[moveit_config.to_dict(), {'use_sim_time': True}],
+        parameters=[moveit_config.to_dict(), {'use_sim_time': True,
+                    'octomap_frame': 'world', 'octomap_resolution': 0.025, 'max_range': 2.0}],
     )
 
     # ③ MoveIt 的 RViz
@@ -52,7 +54,11 @@ def generate_launch_description():
     )
 
     # Gazebo 先開，等控制器起來（約 8 秒）再開 move_group 和 RViz
+    pendant = ExecuteProcess(
+    cmd=['python3', os.path.expanduser('~/pendant/pendant_bridge.py')],
+    output='screen',
+)
     return LaunchDescription([
         gazebo,
-        TimerAction(period=8.0, actions=[move_group, rviz]),
+        TimerAction(period=8.0, actions=[move_group, rviz, pendant]),
     ])

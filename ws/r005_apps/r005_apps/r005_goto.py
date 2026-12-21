@@ -49,7 +49,7 @@ def add_box(robot, name, x, y, z, size_x, size_y, size_z):
         time.sleep(0.1)
     node.destroy_node()
 
-ORI_DOWN = [1.0, 0.0, 0.0, 0.0]    # 夾爪朝下：繞 x 軸轉 180°
+ORI_DOWN = [1.0, 0.0, 0.0, 0.0]    # ← 加在這裡，最左邊不要有空格
 
 def move_to(robot, arm, logger, x, y, z):
     goal = construct_link_constraint(
@@ -68,7 +68,7 @@ def move_to(robot, arm, logger, x, y, z):
 def main():
     rclpy.init()
     logger = get_logger('r005_goto')
-
+        
     robot = MoveItPy(node_name='r005_goto')
     arm = robot.get_planning_component('arm')
     time.sleep(2.0)    # 等 MoveIt 跟控制器連上線
@@ -79,7 +79,7 @@ def main():
 
     for p in targets:
         logger.info(f'前往 {p}')
-        move_to(robot, arm, logger, p[0], p[1], p[2])
+        move_to(robot, arm, logger,p[0], p[1], p[2])   # 填空 ②：從 p 拿出 x, y, z
         time.sleep(1.0)
 
     logger.info('完成')
