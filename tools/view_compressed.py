@@ -21,7 +21,6 @@ class View(Node):
         self.got, self.bad = 0, 0
         self.create_timer(2.0, lambda: self.get_logger().info(f'收到 {self.got} 張、解不開 {self.bad} 張'))
         self.create_subscription(CompressedImage, topic, self.cb, qos_profile_sensor_data)
-        self.create_subscription(CompressedImage, topic, self.cb, 10)   # reliable 的 publisher 也收得到
         self.get_logger().info(f'看 {topic}（按 q 關掉）')
 
     def cb(self, msg):

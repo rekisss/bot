@@ -174,6 +174,8 @@ chmod +x ~/bot/tools/sync.sh
 | Gazebo / RViz 黑畫面 | `gz sim --render-engine ogre`；確認 `echo $GALLIUM_DRIVER` 是 `d3d12` |
 | MoveIt `Didn't receive robot state` | `ros2 param set /move_group use_sim_time true` |
 | 貼上的東西亂掉 | 先 `Ctrl+C` 清空那一行，一次貼一行 |
+| 某個終端機收不到別人收得到的 topic（`does not appear to be published`） | 那個終端機是改 `.bashrc` 之前開的（VS Code 的終端機要**整個 VS Code 關掉重開**）→ `echo $RMW_IMPLEMENTATION` 要是 `rmw_fastrtps_cpp` |
+| rqt 下拉選單沒有 `.../compressed` | 用 `python3 ~/bot/tools/view_compressed.py`（控制台「看鏡頭畫面」） |
 | MoveItPy 程式規劃失敗，`<octomap> - link1 ~ link6` 全撞 | 那支程式自己也建了 OctoMap、把手臂當障礙物 → launch 裡 `params.pop('sensors')`、`params.pop('camera_points')`（[12 卡關紀錄](steps/12-object-detection.md#卡關紀錄)） |
 | 小 topic 有數字、影像或點雲 `hz` 沒數字（WSL mirrored） | 每個終端機都先 `unset CYCLONEDDS_URI FASTRTPS_DEFAULT_PROFILES_FILE ROS_DISCOVERY_SERVER` + `export RMW_IMPLEMENTATION=rmw_fastrtps_cpp`，全部重開（[11 實際做法第 0 節](steps/11-octomap.md#0-ddsmirrored-模式要用-fast-dds)） |
 | `ros2 topic list` 卡住（連 `/rosout` 都沒有）、`ros2 daemon stop` 也卡住 | daemon 卡死：`pkill -9 -f _ros2_daemon`；指令加 `--no-daemon` |
