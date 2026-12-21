@@ -148,6 +148,10 @@ bool  planRelaxed = false;                 // 姿態有沒有放寬
 float pathPts[32][3];                      // 規劃路徑（末端走過的點）
 int   nPath = 0;
 const int MOVE_ROW1 = 246, MOVE_ROW2 = 284, MOVE_BH = 34;
+// 示教頁（v7）：點存在電腦上，這裡只拿來畫
+const int TEACH_MAX = 10;
+float teachPts[TEACH_MAX][3];
+int teachN = 0, playI = 0, playN = 0;
 const char* jogName[6] = {"X-", "X+", "Y-", "Y+", "Z-", "Z+"};
 
 // =====================================================================
@@ -758,6 +762,52 @@ void taskTouch(int x, int y) {                             // x 已經扣掉左�
 }
 
 // =====================================================================
+//  分頁：示教（v7）—— 記錄現在的姿勢 → 存好幾點 → 播放（依序走一遍）
+//  點存在電腦上（~/pendant/teach_points.json），重開還在
+// =====================================================================
+void drawTeachPoints() {
+  int px = 0, py = 0; bool have = false;
+  for (int i = 0; i < teachN; i++) {
+    int sx, sy; float d;
+    if (!project(teachPts[i], sx, sy, d)) { have = false; continue; }
+    if (have) view.drawLine(px, py, sx, sy, 0xF81F);       // 洋紅色：點跟點連線
+    bool cur = playN > 0 && i == playI - 1;
+    view.fillCircle(sx, sy, cur ? 7 : 5, cur ? TFT_YELLOW : 0xF81F);
+    view.setFont(&fonts::Font0); view.setTextSize(1);
+    view.setTextColor(TFT_WHITE);
+    view.setCursor(sx + 7, sy - 4); view.print(i + 1);
+    px = sx; py = sy; have = true;
+  }
+}
+
+void drawTeachPage() {
+  viewCY = 100; sceneBottom = TASK_ROW1;
+  drawScene();
+  drawTeachPoints();
+  drawButton(0,   TASK_ROW1, 133, TASK_BH1, "記錄這點", 0x02B5);
+  drawButton(133, TASK_ROW1, 134, TASK_BH1, "刪最後一點", 0x2104);
+  drawButton(267, TASK_ROW1, 133, TASK_BH1, "全部清空", 0x2104);
+  drawButton(0,   TASK_ROW2, 133, TASK_BH2, "停止", TFT_RED);
+  if (playN > 0)        drawButton(133, TASK_ROW2, 267, TASK_BH2, (String("播放中 ") + playI + "/" + playN).c_str(), 0x2104, TFT_YELLOW);
+  else if (teachN > 0)  drawButton(133, TASK_ROW2, 267, TASK_BH2, (String("播放 ") + teachN + " 點").c_str(), 0x0480);
+  else                  drawButton(133, TASK_ROW2, 267, TASK_BH2, "播放（先記錄）", 0x2104, 0x528A);
+  String t = String("示教 ") + teachN + " 點  " + (playN > 0 ? String("") : planText());
+  title(t.c_str());
+}
+
+void teachTouch(int x, int y) {
+  if (y >= TASK_ROW2) {
+    if (x < 133) { sendCmd("C"); planState = PS_IDLE; playN = 0; }
+    else if (teachN > 0 && playN == 0) { sendCmd("R,play"); planState = PS_PLANNING; }
+  } else if (y >= TASK_ROW1) {
+    int b = constrain(x / 133, 0, 2);
+    const char* k[3] = {"R,add", "R,del", "R,clear"};
+    sendCmd(k[b]);
+  }
+  dirty = true;
+}
+
+// =====================================================================
 //  分頁：儀表（v7）—— 關節 + 末端 + 系統 合併成一頁
 //  上：6 個關節（角度 + 長條，接近極限變紅，點一下選取 → 3D 頁高亮）
 //  下：tool0 位置／姿態、連線燈號
@@ -859,7 +909,7 @@ void render() {
     case PG_MOVE:  drawMovePage();  break;
     case PG_DASH:  drawDashPage();  break;
     case PG_TASK:  drawTaskPage();  break;
-    case PG_TEACH: drawTodoPage("示教", "按「記錄」存下手臂現在的姿勢", "存好幾個點後按「播放」", "手臂依序走一遍"); break;
+    case PG_TEACH: drawTeachPage(); break;
     case PG_DETECT:drawTodoPage("辨識", "相機畫面框出紅方塊", "顯示頂面法算出的座標", "按「走過去」手臂就過去"); break;
     case PG_CAM:   drawCamPage();   break;
     case PG_JOINT: drawJointPage(); break;
@@ -906,6 +956,12 @@ void handlePacket(char* buf) {
     planVal = n > 1 ? v[1] : 0;
     planRelaxed = n > 2 && v[2] > 0.5f;
     if (planState == PS_DONE) resetTarget();               // 到了 → 目標點跟著末端
+  } else if (type == 'P' && n >= 1) {                     // 示教點（tool0 位置）
+    teachN = constrain((int)v[0], 0, TEACH_MAX);
+    for (int i = 0; i < teachN && 1 + i * 3 + 2 < n; i++)
+      for (int k = 0; k < 3; k++) teachPts[i][k] = v[1 + i * 3 + k];
+  } else if (type == 'V' && n >= 2) {                     // 播放進度
+    playI = (int)v[0]; playN = (int)v[1];
   } else if (type == 'W') {                               // 規劃路徑；「W,0」→ 清掉
     nPath = min(n / 3, 32);
     for (int i = 0; i < nPath; i++) for (int k = 0; k < 3; k++) pathPts[i][k] = v[i * 3 + k];
@@ -1003,6 +1059,9 @@ void handleTouch() {
     } else if (page == PG_TASK) {
       if (y >= TASK_ROW1) taskTouch(x - SIDE_W, y);
       else dragging = true;                          // 上半部拖曳 = 轉 3D 視角
+    } else if (page == PG_TEACH) {
+      if (y >= TASK_ROW1) teachTouch(x - SIDE_W, y);
+      else dragging = true;
     } else if (page == PG_DASH) {                     // 儀表：點關節那一列 → 選取
       int row = (y - DROW_Y) / DROW_H;
       if (y >= DROW_Y && row < nJ && row < 6) { selJoint = (selJoint == row) ? -1 : row; dirty = true; }

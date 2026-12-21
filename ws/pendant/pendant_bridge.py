@@ -44,6 +44,7 @@ from cv_bridge import CvBridge
 from ament_index_python.packages import get_package_share_directory
 
 import glob
+import json
 import subprocess
 from rclpy.action import ActionClient
 
@@ -96,6 +97,8 @@ ARM_JOINTS = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5', 'joint6']
 HOME_Q = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]                              # 回原點：全部 0（直立）
 READY_Q = [0.0026, -0.2550, -1.4500, 0.0141, -1.4539, -3.1301]       # 夾爪朝下預備（步驟 10 加練的解）
 ABOVE = 0.05                                                         # 走到物體：停在頂面上方幾公尺
+TEACH_FILE = os.path.expanduser('~/pendant/teach_points.json')       # 示教點存這裡（重開還在）
+TEACH_MAX = 10
 TARGET_MAX_AGE = 3.0                                                 # /target_point 超過幾秒沒更新就不算
 GHOST_REACHED = 0.02                        # 每個關節都離目標 < 0.02 rad → 算到達，殘影消失
 # ====================================================================
@@ -422,6 +425,13 @@ class PendantBridge(Node):
         self.locate_proc = None                               # 「走到物體」時自動開的 locate_object
         self.goto_wait = None                                 # 等辨識結果的開始時間
         self.create_timer(0.3, self.goto_poll)
+        self.teach = []                                       # 示教點：每一點 = 6 個關節角（rad）
+        try:
+            self.teach = json.load(open(TEACH_FILE))[:TEACH_MAX]
+        except (OSError, ValueError):
+            pass
+        self.play = None                                      # 播放到第幾點（None = 沒在播放）
+        self.create_timer(2.0, self.send_teach)
         if HAS_MOVEIT:
             self.create_subscription(PointStamped, '/target_point', self.on_target, 10)
         if HAS_MOVEIT:
@@ -648,6 +658,8 @@ class PendantBridge(Node):
                 self.cancel()
             elif cmd[0] == 'K' and len(cmd) >= 2:          # v7 任務頁的快捷鍵
                 self.task(cmd[1])
+            elif cmd[0] == 'R' and len(cmd) >= 2:          # v7 示教頁
+                self.teach_cmd(cmd[1])
 
     def plan_tick(self):
         if self.pending and not self.planning and time.time() - self.pending_t > 0.4:
@@ -723,6 +735,7 @@ class PendantBridge(Node):
         if not ok:
             self.plan = None
             self.clear_ghost()
+            self.stop_play()
             self.set_status(S_FAIL, res.error_code.val)
             self.get_logger().info(f'規劃失敗，error code {res.error_code.val}')
             return
@@ -741,6 +754,8 @@ class PendantBridge(Node):
         dt = time.time() - t0
         self.set_status(S_OK, dt, relaxed=not keep)
         self.get_logger().info(f'規劃成功（{dt:.2f} s，{len(jt.points)} 個點）' + ('，姿態有放寬' if not keep else ''))
+        if self.play is not None:                          # 示教播放中：不用等按執行
+            self.execute()
 
     def execute(self):
         if self.plan is None or self.exec_handle is not None:
@@ -776,12 +791,19 @@ class PendantBridge(Node):
         self.exec_handle = None
         self.set_status(S_DONE if val == MoveItErrorCodes.SUCCESS else S_EXEC_FAIL, val)
         self.get_logger().info('執行完成' if val == MoveItErrorCodes.SUCCESS else f'執行失敗（{val}）')
+        if self.play is not None:
+            if val == MoveItErrorCodes.SUCCESS:
+                self.play += 1
+                self.play_next()
+            else:
+                self.stop_play()
 
     def cancel(self):
         """取消規劃；執行中的話 = 停止（軟體停止，不能取代實機的硬體急停！）"""
         self.pending = None
         self.plan = None
         self.goto_wait = None
+        self.stop_play()
         self.seq += 1
         if self.exec_handle is not None:
             self.exec_handle.cancel_goal_async()
@@ -860,6 +882,9 @@ class PendantBridge(Node):
             self.get_logger().info(f'走到物體：({x:.3f}, {y:.3f}, {z:.3f}) 上方 {ABOVE * 100:.0f} cm')
         else:
             return
+        self.send_plan(g)
+
+    def send_plan(self, g):
         self.pending, self.plan = None, None
         self.seq += 1
         self.planning = True
@@ -867,6 +892,69 @@ class PendantBridge(Node):
         t0, seq = time.time(), self.seq
         self.move_ac.send_goal_async(g).add_done_callback(
             lambda f: self.on_plan_accepted(f, None, False, t0, seq))
+
+    # =================================================================
+    #  v7 示教頁：記錄（存現在的關節角）→ 播放（依序 規劃 → 自動執行）
+    # =================================================================
+    def save_teach(self):
+        try:
+            json.dump(self.teach, open(TEACH_FILE, 'w'))
+        except OSError as e:
+            self.get_logger().warn(f'示教點存不了：{e}')
+        self.send_teach()
+
+    def send_teach(self):
+        pts = []
+        for q in self.teach:                               # 每點用 FK 算出 tool0 位置，示教器畫在 3D 上
+            if self.chain is None:
+                pts += [0.0, 0.0, 0.0]
+                continue
+            d = dict(self.pos)
+            d.update(zip(ARM_JOINTS, q))
+            pts += list(self.chain.fk(d)[TOOL][:3, 3])
+        self.tx('P,' + ','.join([str(len(self.teach))] + [f'{v:.4f}' for v in pts]))
+
+    def teach_cmd(self, op):
+        if op == 'add':
+            if not all(j in self.pos for j in ARM_JOINTS):
+                self.get_logger().warn('還沒收到 /joint_states，不能記錄')
+                return
+            if len(self.teach) >= TEACH_MAX:
+                self.get_logger().warn(f'最多 {TEACH_MAX} 點')
+                return
+            self.teach.append([round(self.pos[j], 4) for j in ARM_JOINTS])
+            self.get_logger().info(f'記錄第 {len(self.teach)} 點：{self.teach[-1]}')
+            self.save_teach()
+        elif op == 'del' and self.teach:
+            self.teach.pop()
+            self.save_teach()
+        elif op == 'clear':
+            self.teach = []
+            self.save_teach()
+        elif op == 'play' and self.teach and self.play is None and self.exec_handle is None:
+            if not self.move_ac.server_is_ready():
+                self.set_status(S_NO_MOVEIT)
+                return
+            self.play = 0
+            self.play_next()
+
+    def play_next(self):
+        if self.play is None:
+            return
+        if self.play >= len(self.teach):
+            self.get_logger().info('播放完成')
+            self.play = None
+            self.tx('V,0,0')
+            self.set_status(S_DONE)
+            return
+        self.tx(f'V,{self.play + 1},{len(self.teach)}')
+        self.get_logger().info(f'播放第 {self.play + 1}/{len(self.teach)} 點')
+        self.send_plan(self.joint_goal(self.teach[self.play]))
+
+    def stop_play(self):
+        if self.play is not None:
+            self.play = None
+            self.tx('V,0,0')
 
     # ----- 相機 -----
     def on_image(self, msg):
