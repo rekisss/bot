@@ -146,30 +146,49 @@ def windows():
     return out.split()
 
 
+IDLE = {'bash', 'sh', 'zsh', '-bash'}
+
+
+def busy(win):
+    """那一頁現在有沒有程式在跑（沒有 = 只剩 bash 在等你打字）"""
+    cmd = tmux('display', '-p', '-t', f'{SESSION}:{win}', '#{pane_current_command}').stdout.strip()
+    return cmd not in IDLE
+
+
 def run_in_terminal(key, *args):
+    """規則（12/21 作者要的）：
+    - 那個程式已經在跑 → 不重開，直接切到它那一頁
+    - 沒在跑（沒有那頁，或那頁已經結束）→ 在那頁開起來
+    - 想重開：在那頁 Ctrl+C 停掉，再按一次按鈕
+    """
     if not shutil.which('tmux'):
         open_tab(key, *args)
         return '（沒有 tmux，用新分頁；sudo apt install -y tmux 之後就會在同一個終端機）'
     ensure_session()
     cmd = command_for(key, list(args))
-    name = TITLES.get(key, key)
+    name = TITLES.get(key, key) if key in LONG else '工作'
+
     if key == 'clean':                                             # 清理：其他分頁全部關掉
         for w in windows():
             if w != '工作':
                 tmux('kill-window', '-t', f'{SESSION}:{w}')
-    if key in LONG:
-        if name in windows():                                      # 已經在跑 → 停掉重開
-            tmux('kill-window', '-t', f'{SESSION}:{name}')
-        tmux('new-window', '-t', SESSION, '-n', name,
-             f"bash -ic {shlex.quote(cmd + '; echo; echo \"（結束了，這頁可以打字）\"; exec bash')}")
+
+    if name not in windows():
+        tmux('new-window', '-t', SESSION, '-n', name)
+        time.sleep(0.3)                                            # 等 bash 讀完 .bashrc
+        msg = '開起來了'
+    elif busy(name):
+        tmux('select-window', '-t', f'{SESSION}:{name}')
+        if key in LONG:
+            return f'「{name}」已經在跑 → 切過去（要重開：在那頁 Ctrl+C，再按一次）'
+        return f'「工作」頁還在跑上一個指令，先等它結束或在那頁 Ctrl+C'
     else:
-        if '工作' not in windows():
-            tmux('new-window', '-t', SESSION, '-n', '工作')
-        tmux('send-keys', '-t', f'{SESSION}:工作', '-l', cmd)
-        tmux('send-keys', '-t', f'{SESSION}:工作', 'Enter')
-        name = '工作'
+        msg = '開起來了' if key in LONG else '已送出'
+
+    tmux('send-keys', '-t', f'{SESSION}:{name}', '-l', cmd)
+    tmux('send-keys', '-t', f'{SESSION}:{name}', 'Enter')
     tmux('select-window', '-t', f'{SESSION}:{name}')
-    return f'→ 終端機的「{name}」分頁'
+    return f'→「{name}」頁：{msg}'
 
 
 # ---------------------------------------------------------------------------
@@ -222,7 +241,7 @@ def gui():
     root.resizable(False, False)
     pad = dict(padx=6, pady=4, sticky='ew')
 
-    status = tk.StringVar(value='全部在同一個終端機（tmux）：下面那排點分頁切換；一直跑的再按一次 = 重開')
+    status = tk.StringVar(value='同一個終端機：在跑的就切過去，沒在跑就開；要重開先在那頁 Ctrl+C')
 
     def btn(parent, text, key, row, col, argf=None, span=1):
         def go():
