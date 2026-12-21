@@ -24,7 +24,7 @@
 | --- | --- | --- | --- |
 | 10 | [r005_arm 接上 MoveIt](10-r005-moveit.md) | ✅ 12/05 ～ 12/07；加練夾爪朝下 ✅ 12/21 | Python 下座標 r005 走到 (0.3, 0, 0.4)；夾爪朝下：位置差 1～3 mm、姿態差約 1° |
 | 11 | [深度相機避障（OctoMap）](11-octomap.md) | ✅ 12/21 | 固定深度相機 → 點雲 → OctoMap；中間放 40 cm 柱子，MoveIt 規劃自己繞過去（mirrored 下要用 Fast DDS） |
-| 12 | [物體辨識（OpenCV → YOLO）](12-object-detection.md) | 🟡 A ✅ 12/21；B（YOLO）**下一步** | 紅方塊兩個位置算出座標誤差 1.4 / 2.0 cm，手臂夾爪朝下走到正上方 5 cm |
+| 12 | [物體辨識（OpenCV → YOLO）](12-object-detection.md) | 🟡 A ✅ 12/21；B（YOLO）**下一步** | 紅方塊算出座標誤差 1.4～2.0 cm → 頂面法 0.25 cm，手臂夾爪朝下走到正上方 5 cm |
 | 13 | [夾力控制（模擬）](13-grip-force.md) | ⬜ | 夾力穩在目標 ±10%，加雜訊不抖 |
 | 14 | [觸覺夾爪實機 + 模仿學習](14-tactile-learning.md) | ⬜ | 有觸覺 vs 無觸覺的成功率表 |
 

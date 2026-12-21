@@ -15,8 +15,8 @@
 | 項目 | 狀態 |
 | --- | --- |
 | 已完成 | 環境、ROS 2、URDF/Gazebo、感測器、教材手臂（ros2_control、IK、MoveIt、Pick & Place 誤差約 1 cm）、r005 雙臂在 Gazebo 跳舞、兩桿 IK 選解動畫、**r005 接 MoveIt（Python 下座標 ✅ 12/07、夾爪朝下 ✅ 12/21）**、**深度相機避障 OctoMap ✅ 12/21**、**物體辨識 A（顏色）✅ 12/21**、示教器自動連線（mirrored 下 ✅） |
-| **剛過關** | **[12 物體辨識 A 段](steps/12-object-detection.md) ✅ 12/21**：深度相機找紅方塊 → 算出 3D 座標（誤差 1.4～2.0 cm）→ 手臂夾爪朝下走到正上方 5 cm，換位置也跟著走。同一晚也過了 [11 避障](steps/11-octomap.md)，並用 Fast DDS 解開 mirrored 的大訊息問題 |
-| **下一步** | **[12 B 段：換成 YOLO](steps/12-object-detection.md#b換成-yolo)**（只換 `find_pixel` 一個函式），或改善系統誤差（取頂面） |
+| **剛過關** | **[12 物體辨識 A 段](steps/12-object-detection.md) ✅ 12/21**：深度相機找紅方塊 → 算出 3D 座標（頂面法誤差 0.25 cm）→ 手臂夾爪朝下走到正上方 5 cm，換位置也跟著走。同一晚也過了 [11 避障](steps/11-octomap.md)，並用 Fast DDS 解開 mirrored 的大訊息問題 |
+| **下一步** | **[12 B 段：換成 YOLO](steps/12-object-detection.md#b換成-yolo)**（只換 `find_pixel` 一個函式） |
 | 之後 | 12 B YOLO → 13 夾力控制（模擬）→ 14 觸覺夾爪實機 + AI |
 | 實體 | 手臂還沒開始；STM32 控舵機、PWM、計時器中斷已過（12/17～18）；**末端鏡頭 ESP32-S3 CAM 接上 ROS ✅（[16](steps/16-esp32-camera.md)，NAT 下 12.7 Hz）**；網路取捨 12/21 晚上解開：**留在 mirrored + 改用 Fast DDS**，大訊息就過得去（[16 第 6-0-1 節](steps/16-esp32-camera.md#6-0-1-改回-mirrored-之後1221-凌晨)）；示教器觸控 ✅ 12/21 修好 |
 
