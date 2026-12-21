@@ -47,6 +47,7 @@ import glob
 import json
 import subprocess
 from rclpy.action import ActionClient
+from std_srvs.srv import Empty
 
 try:                                                  # MoveIt（沒裝也能跑，只是不能從示教器下指令）
     from moveit_msgs.msg import (DisplayTrajectory, Constraints, PositionConstraint, JointConstraint,
@@ -423,6 +424,7 @@ class PendantBridge(Node):
         self.create_subscription(JointState, '/joint_states', self.on_joints, 10)
         self.create_subscription(CompressedImage, CAM_TOPIC, self.on_image, 1)
         self.create_subscription(Float64MultiArray, '/pendant/ghost', self.on_ghost_test, 10)
+        self.last_goal, self.retried = None, False            # 規劃失敗時重試用
         self.target, self.target_t = None, 0.0                # locate_object 算出的物體位置（任務頁「走到物體」用）
         self.locate_proc = None                               # 「走到物體」時自動開的 locate_object
         self.goto_wait = None                                 # 等辨識結果的開始時間
@@ -441,6 +443,7 @@ class PendantBridge(Node):
             self.group = find_planning_group(self.get_logger())
             self.move_ac = ActionClient(self, MoveGroup, '/move_action')
             self.exec_ac = ActionClient(self, ExecuteTrajectory, '/execute_trajectory')
+            self.clear_oct = self.create_client(Empty, '/clear_octomap')   # 規劃失敗時清地圖重試
         else:
             self.get_logger().warn('沒有 moveit_msgs → 示教器的「移動」頁不能用')
 
@@ -734,6 +737,16 @@ class PendantBridge(Node):
         if not ok and keep:                                # 保持姿態搆不到 → 放寬姿態再試一次
             self.start_plan(xyz, False)
             return
+        if not ok and xyz is None and not self.retried and self.last_goal is not None:
+            # 常見：手臂剛停在物體旁邊，OctoMap 把手臂（或移動中留下的殘影）當成障礙物 → 起點就「撞到」
+            # → 清掉 OctoMap，等相機重建 1.5 秒（重建時會扣掉手臂），同一個目標再試一次
+            self.get_logger().warn(f'規劃失敗（{res.error_code.val}）→ 清 OctoMap 再試一次')
+            if self.clear_oct.service_is_ready():
+                self.clear_oct.call_async(Empty.Request())
+            self.planning = True
+            g = self.last_goal
+            t = self.create_timer(1.5, lambda: (t.cancel(), self.send_plan(g, retry=True)))
+            return
         if not ok:
             self.plan = None
             self.clear_ghost()
@@ -888,7 +901,8 @@ class PendantBridge(Node):
             return
         self.send_plan(g)
 
-    def send_plan(self, g):
+    def send_plan(self, g, retry=False):
+        self.last_goal, self.retried = g, retry
         self.pending, self.plan = None, None
         self.seq += 1
         self.planning = True
