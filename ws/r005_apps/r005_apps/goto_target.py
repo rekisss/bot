@@ -7,8 +7,10 @@ from rclpy.logging import get_logger
 from geometry_msgs.msg import PointStamped
 from moveit.planning import MoveItPy
 from moveit.core.kinematic_constraints import construct_link_constraint
+from moveit.core.robot_state import RobotState
+from geometry_msgs.msg import Pose
 
-ABOVE = 0.05                       # 正上方幾公尺
+ABOVE = 0.05                       # 正上方幾公尺（12/21：0.12 會成功、0.05 GOAL_STATE_INVALID → 用 diagnose 找原因）
 ORI_DOWN = [1.0, 0.0, 0.0, 0.0]    # 夾爪朝下（步驟 10 加練）
 
 
@@ -43,6 +45,25 @@ def try_move(robot, arm, logger, xyz, orientation):
     return True
 
 
+def diagnose(robot, logger, xyz):
+    """規劃失敗時找原因：先問 IK 有沒有解（搆不搆得到），有解再檢查那個姿勢撞到什麼"""
+    state = RobotState(robot.get_robot_model())
+    pose = Pose()
+    pose.position.x, pose.position.y, pose.position.z = xyz
+    pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w = 1.0, 0.0, 0.0, 0.0
+    if not state.set_from_ik('arm', pose, 'tool0', 1.0):
+        logger.error('④ 診斷：IK 沒有解 → 這個位置＋夾爪朝下「搆不到」，跟 OctoMap 無關')
+        return
+    state.update()
+    psm = robot.get_planning_scene_monitor()
+    with psm.read_only() as scene:
+        hit = scene.is_state_colliding(robot_state=state, joint_model_group_name='arm', verbose=True)
+    if hit:
+        logger.error('④ 診斷：IK 有解，但那個姿勢會撞到東西 → 往上捲找「Found a contact between ... and ...」看是哪兩個')
+    else:
+        logger.warn('④ 診斷：IK 有解、也沒撞到 → 可能是規劃時間不夠，或 IK 只找到別的解')
+
+
 def main():
     rclpy.init()
     logger = get_logger('goto_target')
@@ -62,7 +83,8 @@ def main():
         elif try_move(robot, arm, logger, goal, None):
             logger.warn('③ 到了（夾爪朝下規劃不到，放寬姿態）')
         else:
-            logger.error('③ 規劃失敗：可能搆不到，把方塊放近一點')
+            logger.error('③ 規劃失敗')
+            diagnose(robot, logger, goal)
 
     time.sleep(2)
     robot.shutdown()
