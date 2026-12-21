@@ -225,7 +225,7 @@ ros2 run ros_gz_sim create -name post -x 0.22 -y 0.22 -z 0.2 -string '<sdf versi
 3. Clear octomap → 等 3 秒 → joint1 改 90 → Plan：✅ 軌跡繞過柱子
 4. 對照：Gazebo 刪掉 `post` → Clear octomap → 再 Plan，軌跡變成平掃
 
-📸 12/21：[60 點雲立起來](<../screenshots/60_避障_卡關_點雲整片立起來.png>)、[61 對齊](<../screenshots/61_避障_點雲對齊.png>)、[62 OctoMap](<../screenshots/62_避障_OctoMap出現_手臂自己被扣掉.png>)、[63 柱子](<../screenshots/63_避障_柱子進入OctoMap.png>)、[64 軌跡越過柱子](<../screenshots/64_避障_規劃軌跡越過柱子.png>)、[65 影片](<../screenshots/65_避障_規劃並執行繞過柱子.mp4>)；沒箱子的對照組還沒拍
+📸 12/21：[60 點雲立起來](<../screenshots/60_避障_卡關_點雲整片立起來.png>)、[61 對齊](<../screenshots/61_避障_點雲對齊.png>)、[62 OctoMap](<../screenshots/62_避障_OctoMap出現_手臂自己被扣掉.png>)、[63 柱子](<../screenshots/63_避障_柱子進入OctoMap.png>)、[64 軌跡越過柱子](<../screenshots/64_避障_規劃軌跡越過柱子.png>)、[65 影片](<../screenshots/65_避障_規劃並執行繞過柱子.mp4>)、對照組 [66 沒柱子軌跡平掃](<../screenshots/66_避障_對照組_沒柱子軌跡平掃.png>)、[67 影片](<../screenshots/67_避障_對照組_沒柱子規劃並執行.mp4>)
 
 相機只看得到柱子朝向它的那一面，OctoMap 只長出一片「牆」。這次夠用；要更完整可以多架一顆相機，或把相機裝到手上（eye-in-hand）讓它邊動邊掃，可以當加練比較。
 

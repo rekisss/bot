@@ -294,7 +294,7 @@ bridge 裡自己寫了一個 `Chain` 類別：從 URDF 讀每個 joint 的 origi
 | 自己的世界檔，載入感測器外掛 | `gz topic -l` 出現 `/camera/points` 等 4 個 topic |
 | 點雲對齊 | 一開始整片立起來（[60 卡關](<screenshots/60_避障_卡關_點雲整片立起來.png>)）→ 改 `optical_frame_id` 後地板平躺、手臂那團點跟模型重疊（[61 對齊](<screenshots/61_避障_點雲對齊.png>)） |
 | OctoMap 出現，手臂自己被扣掉 | 紫色方塊鋪滿地板，手臂周圍空一圈（[62 OctoMap](<screenshots/62_避障_OctoMap出現_手臂自己被扣掉.png>)） |
-| 放柱子，規劃自動繞過 | 柱子變成藍綠色方塊（[63 柱子](<screenshots/63_避障_柱子進入OctoMap.png>)）；手臂伸到正前方、目標轉 90°，規劃出的軌跡從柱子上方越過，實際執行也沒撞到（[64 軌跡](<screenshots/64_避障_規劃軌跡越過柱子.png>)、[65 影片](<screenshots/65_避障_規劃並執行繞過柱子.mp4>)） |
+| 放柱子，規劃自動繞過 | 柱子變成藍綠色方塊（[63 柱子](<screenshots/63_避障_柱子進入OctoMap.png>)）；手臂伸到正前方、目標轉 90°，規劃出的軌跡從柱子上方越過，實際執行也沒撞到（[64 軌跡](<screenshots/64_避障_規劃軌跡越過柱子.png>)、[65 影片](<screenshots/65_避障_規劃並執行繞過柱子.mp4>)）；拿掉柱子再規劃，軌跡變成平掃（[66](<screenshots/66_避障_對照組_沒柱子軌跡平掃.png>)、[67 影片](<screenshots/67_避障_對照組_沒柱子規劃並執行.mp4>)） |
 
 **解掉的卡關**：
 
@@ -390,7 +390,7 @@ bridge 裡自己寫了一個 `Chain` 類別：從 URDF 讀每個 joint 的 origi
 | 11 鏡頭：ROS node | [59 狀態訊息 ①～⑤](<screenshots/59_鏡頭_esp32_cam狀態訊息1到5.png>) | 自己寫的 `esp32_cam.py` 連上串流、收到第一張 JPEG（6398 bytes）、持續發布 |
 | 12 避障：點雲 | [60 點雲立起來（卡關）](<screenshots/60_避障_卡關_點雲整片立起來.png>) → [61 點雲對齊](<screenshots/61_避障_點雲對齊.png>) | 同一份資料只是座標系標錯：改 `optical_frame_id` 就平躺 |
 | 12 避障：OctoMap | [62 OctoMap 出現](<screenshots/62_避障_OctoMap出現_手臂自己被扣掉.png>)、[63 柱子進入 OctoMap](<screenshots/63_避障_柱子進入OctoMap.png>) | 沒用程式加障礙物，相機看到就變成方塊；手臂自己被扣掉 |
-| 12 避障：繞過柱子 | [64 規劃軌跡越過柱子](<screenshots/64_避障_規劃軌跡越過柱子.png>)、[65 影片](<screenshots/65_避障_規劃並執行繞過柱子.mp4>) | 半透明的軌跡從柱子上方越過，Gazebo 實際執行沒撞到（沒箱子的對照組待補） |
+| 12 避障：繞過柱子 | [64 規劃軌跡越過柱子](<screenshots/64_避障_規劃軌跡越過柱子.png>)、[65 影片](<screenshots/65_避障_規劃並執行繞過柱子.mp4>) | 半透明的軌跡從柱子上方越過，Gazebo 實際執行沒撞到；對照組沒柱子時軌跡低低平掃過去（[66 對照組](<screenshots/66_避障_對照組_沒柱子軌跡平掃.png>)、[67 影片](<screenshots/67_避障_對照組_沒柱子規劃並執行.mp4>)） |
 | 11 鏡頭：卡關 | [58 node 有送但另一個終端機收不到](<screenshots/58_鏡頭_卡關_node有送但另一個終端機收不到.png>) | 左邊一直 ⑤ 已送出，右邊說 topic 不存在 → 問題在 DDS，不在鏡頭 |
 | IK 手算 | [29 c2 與 q2](<screenshots/29_IK手算_c2與q2.jpg>)、[30 q1 與 FK 驗算](<screenshots/30_IK手算_q1與FK驗算.jpg>) | 兩桿手臂到 (1, 1)：c2 = 0 → q2 = ±90°、q1 = 0°，FK 驗算回到 (1, 1)；過程中抓到「acos 是反餘弦不是 a × cos」的誤解 |
 | 卡關 | [08 Fixed Frame 錯誤](<screenshots/08_卡關_FixedFrame_map不存在.png>)、[09 Description Topic](<screenshots/09_卡關_DescriptionTopic設定.png>) → [16 修好後](<screenshots/16_卡關修好後_RViz狀態OK.png>) | 錯誤 → 原因 → 解法 |
