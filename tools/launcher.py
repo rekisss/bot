@@ -124,9 +124,17 @@ def install_shortcut():
         "Write-Output ('OK: '+$d+'\\r005 控制台.lnk')"
     )
     enc = base64.b64encode(ps.encode('utf-16-le')).decode()
-    r = subprocess.run(['powershell.exe', '-NoProfile', '-EncodedCommand', enc],
-                       capture_output=True, text=True)
-    print(r.stdout.strip() or r.stderr.strip())
+    r = subprocess.run(['powershell.exe', '-NoProfile', '-EncodedCommand', enc], capture_output=True)
+    # PowerShell 輸出是 Windows 的中文編碼（cp950），不是 UTF-8
+    out = (r.stdout or r.stderr)
+    for enc_name in ('utf-8', 'cp950'):
+        try:
+            print(out.decode(enc_name).strip())
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        print(out.decode('utf-8', 'replace').strip())
 
 
 # ---------------------------------------------------------------------------
