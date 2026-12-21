@@ -10,6 +10,8 @@
 
 **過關條件**：Gazebo 裡隨便放一個紅色方塊，程式自己算出它在 `base_link` 的座標（誤差 2 cm 內），r005 的 `tool0` 移到它正上方 5 cm。
 
+> ✅ **A 段過關（2026-12-21 晚上）**：兩個位置都算對、手臂都走到正上方 5 cm（夾爪朝下）。程式在 `ws/r005_apps/`（`locate_object.py`、`goto_target.py`、`launch/goto_target.launch.py`）。實際做法跟下面原本的步驟有幾個不同，**以「12/21 實際做法（A 段）」為準**。B 段 YOLO 還沒做。
+
 **對應專題架構第 2 環**：物體辨識（微調即可）。r005 還沒有夾爪，所以這步先做到「走到正上方」；真的夾起來留到 13、14 加夾爪後。
 
 **分兩段**：A 先用 OpenCV 顏色辨識把**整條管線**接通（04 追紅球做過）；B 再把「找物體」那一行換成 YOLO。管線對了，換辨識器只動一個函式。
@@ -220,11 +222,41 @@ yolo detect train data=~/dataset/data.yaml model=yolo11n.pt epochs=50 imgsz=640
 
 ---
 
+## 12/21 實際做法（A 段）
+
+前提：步驟 11 做完（相機、世界檔、bridge 都在 `one_arm_moveit.launch.py`），全部終端機都是 Fast DDS。
+
+```bash
+ros2 launch r005_moveit_config start_all.launch.py                     # 終端機 1（不用 one_arm.launch.py）
+ros2 run r005_apps locate_object --ros-args -p use_sim_time:=true      # 終端機 3
+ros2 launch r005_apps goto_target.launch.py 2>&1 | grep -i -E "contact|②|③|④"   # 終端機 4
+```
+
+**方塊要放在相機看得到的地方**。相機在 (0.6, 0, 0.8)、往下 0.6 rad、上下視角約 ±28° → 只看得到往下 6°～62°，換算成地面是「離相機水平 0.43 m 以外」= x < 0.17。原本文件的 (0.35, 0.1) 往下 72°，拍不到（[68 視野外](<../screenshots/68_辨識_卡關_方塊在相機視野外.png>)）。改放手臂旁邊：
+
+| 位置 | 真實（頂面） | `locate_object` 算出 | 誤差 | 手臂 |
+| --- | --- | --- | --- | --- |
+| 1 | (0.100, 0.250, 0.040) | (0.110, 0.240, 0.042) | 1.4 cm | ✅ 到正上方 5 cm，夾爪朝下 |
+| 2 | (0.050, −0.250, 0.040) | (0.067, −0.239, 0.042) | 2.0 cm | ✅ 跟著換位置 |
+
+誤差都**偏向相機那一側**：相機除了頂面還看到朝向它的側面，紅色區域的中心被側面拉過去 → 系統誤差，不是雜訊。改善方法：只取紅色區域裡**最遠（深度最大）**的那圈、或用點雲擬合頂面中心。
+
+`goto_target.py` 的做法：收 5 筆 `/target_point` 取平均 → 目標 = 頂面 + 5 cm → 先試夾爪朝下（`ORI_DOWN`），不行再放寬姿態 → 規劃失敗時**自動診斷**（IK 有沒有解；有解就檢查那個姿勢撞到什麼，印 `Found a contact between ...`）。
+
+📸 [69 相機看到紅方塊](<../screenshots/69_辨識_相機看到紅方塊.png>)、[70 換位置：座標＋到了](<../screenshots/70_辨識_換位置_座標與手臂到了.png>)、[71 Gazebo 手臂停在方塊上方](<../screenshots/71_辨識_Gazebo手臂停在方塊正上方.png>)
+
+---
+
 ## 卡關紀錄
 
 | 症狀 | 原因 | 解法 |
 | --- | --- | --- |
-| （做的時候遇到就補上） | | |
+| 12/21 `rqt_image_view` 看不到紅方塊、`locate_object` 不印 | 方塊在相機正下方偏太多（往下 72°，視野只到 62°） | 方塊放 x < 0.17 的地方，例如 (0.1, 0.25) |
+| 12/21 `goto_target` → `GOAL_STATE_INVALID`；`ABOVE` 改 0.12 就成功 | 看起來像太靠近方塊，**其實不是**（見下一行） | 加自動診斷，不要用猜的 |
+| 12/21 診斷印 `CheckStartStateCollision ... <octomap> - link1 ~ link6`（6 節全撞） | `MoveItConfigsBuilder` 自動讀 `sensors_3d.yaml` → `goto_target` 自己又建一份 OctoMap，剛開時還沒拿到關節角度，**手臂自己的點被當成障礙物** | `goto_target.launch.py` 把 `sensors`、`camera_points` 參數拿掉，OctoMap 只讓 move_group 建 → 5 cm 也成功 |
+| 12/21 `exit code -11` | MoveItPy 關閉的已知問題 | 不用理 |
+| 12/21 `[gazebo-1] NodeShared::Publish() Error: Interrupted system call` | Gazebo 偶爾的雜訊 | 不用理 |
+| 12/21 RViz 一直閃然後閃退 | 有的終端機還是 CycloneDDS（`.bashrc` 改完沒重開），兩種 DDS 混用 | 全部關掉、`wsl --shutdown`，`echo $RMW_IMPLEMENTATION` 確認 `rmw_fastrtps_cpp` 再開 |
 
 ---
 

@@ -71,7 +71,8 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 - 10 的「加練：夾爪朝下（姿態限制）」✅ 12/21 對完答案：tool0 (0.299, 0.003, 0.278)、四元數 ≈ [1,0,0,0]、J2+J3+J5 = −3.159
 - 11 深度相機避障 ✅ 12/21：自己的世界檔 `worlds/r005.sdf`（Sensors 外掛）、固定 RGBD 相機掛 `base_link`、`optical_frame_id` 用 `camera_link`、`sensors_3d.yaml` + `start_all` 加 octomap 參數
 - **DDS：WSL 是 mirrored，所有終端機要 `export RMW_IMPLEMENTATION=rmw_fastrtps_cpp`**（並 unset `CYCLONEDDS_URI` 等）；CycloneDDS 在 mirrored 下大訊息（影像、點雲）過不去
-- 下一步：12 物體辨識
+- 12 物體辨識 A（顏色）✅ 12/21：`locate_object.py`（紅色 → 像素＋深度 → `camera_link_optical` → `base_link`）、`goto_target.py`（夾爪朝下到正上方 5 cm、失敗自動診斷）；方塊要放 x < 0.17 才在視野內；MoveItPy 的 launch 要拿掉 `sensors`、`camera_points` 參數
+- 下一步：12 B 換 YOLO
 - 之後：13 夾力控制、14 觸覺夾爪實機 + AI。實體手臂還沒開始
 - 延伸 16 末端鏡頭（2026-12-21 A 過關）：ESP32-S3 CAM（OV3660）→ `esp32_cam.py` → `/camera/image/compressed`，ESP32 的 IP 不固定（`.116`、`.114`），每次先查。**WSL 是 mirrored（示教器要）+ Fast DDS（`.bashrc`）**：鏡頭 `hz` 13.8 Hz、示教器相機頁 5 fps（12/21 晚上確認）。示教器重燒過韌體、橋接改收 `/camera/image/compressed`、觸控 12/21 修好（線沒接觸到＋排針順序）
 
@@ -87,6 +88,7 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 | Gazebo `D3D12: Removing Device` | WSL 與 Windows 顯示卡斷線 → PowerShell `wsl --shutdown` |
 | `ros2 topic list` / `ros2 daemon stop` 卡住 | daemon 卡死 → `pkill -9 -f _ros2_daemon`，指令加 `--no-daemon` |
 | 鏡頭 node 有送，另一個終端機收不到 | 殘留程式 / daemon / 視窗設定不一致 → 砍 daemon，不行就 `wsl --shutdown`，用原本的 CycloneDDS 重測（步驟 16 第 6-0 節） |
+| MoveItPy 程式 `<octomap> - link1 ~ link6` 全撞 | 那支程式自己也建 OctoMap → launch 裡 pop `sensors`、`camera_points` |
 | 小 topic 有數字、影像／點雲 `hz` 沒數字 | WSL mirrored + CycloneDDS 大訊息過不去 → 所有終端機改 Fast DDS（步驟 11 實際做法第 0 節） |
 | 鏡頭 node `No route to host` | ESP32 IP 換了 → 序列埠看 IP，或 `ip neigh \| grep -i e0:72:a1` |
 | 換控制器後 `START_STATE_IN_COLLISION` | SRDF 的 `disable_collisions` 是 0 → Setup Assistant 重跑 Self-Collisions |
