@@ -565,6 +565,7 @@ String planText() {
       if (c == -12)  return "目標會碰撞";
       if (c == -6)   return "規劃逾時";
       if (c == -100) return "手臂動過了，請重新規劃";
+      if (c == -200) return "沒有物體（辨識有開嗎？）";
       return String("規劃失敗 ") + String(c);
     }
     case PS_EXEC:      return "執行中...";
@@ -723,6 +724,39 @@ void drawToolPage() {
 }
 
 
+
+// =====================================================================
+//  分頁：任務（v7）—— 大按鈕，一樣「先規劃 → 看青色殘影 → 按執行才動」
+// =====================================================================
+const int TASK_ROW1 = 204, TASK_ROW2 = 260, TASK_BH1 = 52, TASK_BH2 = 56;
+
+void drawTaskPage() {
+  viewCY = 100; sceneBottom = TASK_ROW1;
+  drawScene();                                             // 上半部：3D + 目標殘影
+  drawButton(0,   TASK_ROW1, 133, TASK_BH1, "回原點",   0x2104);
+  drawButton(133, TASK_ROW1, 134, TASK_BH1, "夾爪朝下", 0x2104);
+  drawButton(267, TASK_ROW1, 133, TASK_BH1, "走到物體", 0x02B5);
+  drawButton(0,   TASK_ROW2, 133, TASK_BH2, "停止", TFT_RED);
+  if (planState == PS_OK)        drawButton(133, TASK_ROW2, 267, TASK_BH2, "執行（看過殘影再按）", 0x0480);
+  else if (planState == PS_EXEC) drawButton(133, TASK_ROW2, 267, TASK_BH2, "執行中...", 0x2104, TFT_YELLOW);
+  else                           drawButton(133, TASK_ROW2, 267, TASK_BH2, "執行", 0x2104, 0x528A);
+  String t = String("任務  ") + planText();
+  title(t.c_str());
+}
+
+void taskTouch(int x, int y) {                             // x 已經扣掉左邊欄
+  if (y >= TASK_ROW2) {
+    if (x < 133) { sendCmd("C"); planState = PS_IDLE; nG = 0; nPath = 0; }        // 停止 / 取消
+    else if (planState == PS_OK) sendCmd("X");                                   // 執行
+  } else if (y >= TASK_ROW1) {
+    int b = constrain(x / 133, 0, 2);
+    const char* k[3] = {"K,home", "K,ready", "K,goto"};
+    sendCmd(k[b]);
+    planState = PS_PLANNING;
+  }
+  dirty = true;
+}
+
 // =====================================================================
 //  分頁：儀表（v7）—— 關節 + 末端 + 系統 合併成一頁
 //  上：6 個關節（角度 + 長條，接近極限變紅，點一下選取 → 3D 頁高亮）
@@ -824,7 +858,7 @@ void render() {
     case PG_3D:    draw3DPage();    break;
     case PG_MOVE:  drawMovePage();  break;
     case PG_DASH:  drawDashPage();  break;
-    case PG_TASK:  drawTodoPage("任務", "大按鈕：回原點、夾爪朝下預備、", "走到辨識到的物體、急停", "不用開電腦終端機就能下指令"); break;
+    case PG_TASK:  drawTaskPage();  break;
     case PG_TEACH: drawTodoPage("示教", "按「記錄」存下手臂現在的姿勢", "存好幾個點後按「播放」", "手臂依序走一遍"); break;
     case PG_DETECT:drawTodoPage("辨識", "相機畫面框出紅方塊", "顯示頂面法算出的座標", "按「走過去」手臂就過去"); break;
     case PG_CAM:   drawCamPage();   break;
@@ -966,6 +1000,9 @@ void handleTouch() {
     } else if (page == PG_JOINT) {
       int row = (y - JROW_Y) / JROW_H;
       if (y >= JROW_Y && row < nJ) { selJoint = (selJoint == row) ? -1 : row; dirty = true; }
+    } else if (page == PG_TASK) {
+      if (y >= TASK_ROW1) taskTouch(x - SIDE_W, y);
+      else dragging = true;                          // 上半部拖曳 = 轉 3D 視角
     } else if (page == PG_DASH) {                     // 儀表：點關節那一列 → 選取
       int row = (y - DROW_Y) / DROW_H;
       if (y >= DROW_Y && row < nJ && row < 6) { selJoint = (selJoint == row) ? -1 : row; dirty = true; }

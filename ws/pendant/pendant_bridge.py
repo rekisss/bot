@@ -47,11 +47,11 @@ import glob
 from rclpy.action import ActionClient
 
 try:                                                  # MoveIt（沒裝也能跑，只是不能從示教器下指令）
-    from moveit_msgs.msg import (DisplayTrajectory, Constraints, PositionConstraint,
+    from moveit_msgs.msg import (DisplayTrajectory, Constraints, PositionConstraint, JointConstraint,
                                  OrientationConstraint, BoundingVolume, MoveItErrorCodes)
     from moveit_msgs.action import MoveGroup, ExecuteTrajectory
     from shape_msgs.msg import SolidPrimitive
-    from geometry_msgs.msg import Pose
+    from geometry_msgs.msg import Pose, PointStamped, Quaternion
     HAS_MOVEIT = True
 except ImportError:
     DisplayTrajectory = None
@@ -89,6 +89,13 @@ REPLAN_IF_MOVED = 0.05                      # 規劃之後手臂被動過超過 
 
 # 狀態碼（要跟 pendant.ino 一樣）
 S_IDLE, S_PLANNING, S_OK, S_FAIL, S_EXEC, S_DONE, S_EXEC_FAIL, S_NO_MOVEIT = range(8)
+
+# v7 任務頁的快捷鍵（12/22）
+ARM_JOINTS = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5', 'joint6']
+HOME_Q = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]                              # 回原點：全部 0（直立）
+READY_Q = [0.0026, -0.2550, -1.4500, 0.0141, -1.4539, -3.1301]       # 夾爪朝下預備（步驟 10 加練的解）
+ABOVE = 0.05                                                         # 走到物體：停在頂面上方幾公尺
+TARGET_MAX_AGE = 3.0                                                 # /target_point 超過幾秒沒更新就不算
 GHOST_REACHED = 0.02                        # 每個關節都離目標 < 0.02 rad → 算到達，殘影消失
 # ====================================================================
 
@@ -410,6 +417,9 @@ class PendantBridge(Node):
         self.create_subscription(JointState, '/joint_states', self.on_joints, 10)
         self.create_subscription(CompressedImage, CAM_TOPIC, self.on_image, 1)
         self.create_subscription(Float64MultiArray, '/pendant/ghost', self.on_ghost_test, 10)
+        self.target, self.target_t = None, 0.0                # locate_object 算出的物體位置（任務頁「走到物體」用）
+        if HAS_MOVEIT:
+            self.create_subscription(PointStamped, '/target_point', self.on_target, 10)
         if HAS_MOVEIT:
             self.create_subscription(DisplayTrajectory, '/display_planned_path', self.on_plan, 10)
             self.group = find_planning_group(self.get_logger())
@@ -632,6 +642,8 @@ class PendantBridge(Node):
                 self.execute()
             elif cmd[0] == 'C':
                 self.cancel()
+            elif cmd[0] == 'K' and len(cmd) >= 2:          # v7 任務頁的快捷鍵
+                self.task(cmd[1])
 
     def plan_tick(self):
         if self.pending and not self.planning and time.time() - self.pending_t > 0.4:
@@ -771,6 +783,63 @@ class PendantBridge(Node):
             self.get_logger().warn('停止！')
         self.clear_ghost()
         self.set_status(S_IDLE)
+
+
+    # =================================================================
+    #  v7 任務頁：回原點 / 夾爪朝下預備 / 走到物體（一樣「先規劃、看殘影、按執行才動」）
+    # =================================================================
+    def on_target(self, msg):
+        self.target = (msg.point.x, msg.point.y, msg.point.z)
+        self.target_t = time.time()
+
+    def joint_goal(self, q):
+        g = self.make_goal((0, 0, 0), False)
+        c = Constraints()
+        for name, val in zip(ARM_JOINTS, q):
+            jc = JointConstraint(joint_name=name, position=float(val),
+                                 tolerance_above=0.01, tolerance_below=0.01, weight=1.0)
+            c.joint_constraints.append(jc)
+        g.request.goal_constraints = [c]
+        return g
+
+    def down_goal(self, xyz):
+        g = self.make_goal(xyz, False)                     # 位置限制
+        oc = OrientationConstraint()                       # 姿態：夾爪朝下（四元數 x=1, w=0）
+        oc.header.frame_id = BASE
+        oc.link_name = TOOL
+        oc.orientation = Quaternion(x=1.0, y=0.0, z=0.0, w=0.0)
+        oc.absolute_x_axis_tolerance = oc.absolute_y_axis_tolerance = oc.absolute_z_axis_tolerance = 0.05
+        oc.weight = 1.0
+        g.request.goal_constraints[0].orientation_constraints.append(oc)
+        return g
+
+    def task(self, name):
+        if self.exec_handle is not None or self.planning:
+            return
+        if not self.move_ac.server_is_ready():
+            self.set_status(S_NO_MOVEIT)
+            return
+        if name == 'home':
+            g = self.joint_goal(HOME_Q)
+        elif name == 'ready':
+            g = self.joint_goal(READY_Q)
+        elif name == 'goto':
+            if self.target is None or time.time() - self.target_t > TARGET_MAX_AGE:
+                self.get_logger().warn('沒有 /target_point → locate_object 有開嗎？相機看得到物體嗎？')
+                self.set_status(S_FAIL, -200)
+                return
+            x, y, z = self.target
+            g = self.down_goal((x, y, z + ABOVE))
+            self.get_logger().info(f'走到物體：({x:.3f}, {y:.3f}, {z:.3f}) 上方 {ABOVE * 100:.0f} cm')
+        else:
+            return
+        self.pending, self.plan = None, None
+        self.seq += 1
+        self.planning = True
+        self.set_status(S_PLANNING)
+        t0, seq = time.time(), self.seq
+        self.move_ac.send_goal_async(g).add_done_callback(
+            lambda f: self.on_plan_accepted(f, None, False, t0, seq))
 
     # ----- 相機 -----
     def on_image(self, msg):
