@@ -1,25 +1,41 @@
 #!/usr/bin/env python3
-# 步驟 12 A：紅色物體 → 像素 (u,v) + 深度 → camera_link_optical → base_link
-# 注意：Gazebo 影像的 header 是 camera_link（步驟 11 改的），但像素公式算出來的是 optical 慣例（Z 朝前），
-#       所以這裡固定標 camera_link_optical，讓 TF 幫忙轉。
+# 步驟 12 A：紅色物體 → 3D 座標（base_link）
+#
+# v2（12/21）：同時算兩種方法，比較系統誤差
+#   中心法：紅色像素的中心 (u,v) + 那一點的深度 → 會被「朝向相機的側面」拉過去
+#   頂面法：每個紅色像素都換成 3D 點 → 轉到 base_link → 只留最高的那層（頂面）→ 取平均
+# 發布 /target_point 的是頂面法（param method:=center 可以改回中心法）
+#
+# 注意：Gazebo 影像的 header 是 camera_link（步驟 11 改的），但像素公式算出來的是
+#       optical 慣例（Z 朝前），所以座標系固定用 camera_link_optical。
 import numpy as np
 import cv2
 import rclpy
 from rclpy.node import Node
-from rclpy.duration import Duration
+from rclpy.time import Time
 from sensor_msgs.msg import Image, CameraInfo
 from geometry_msgs.msg import PointStamped
 from cv_bridge import CvBridge
 from tf2_ros import Buffer, TransformListener
-import tf2_geometry_msgs  # noqa: F401  讓 tf.transform 認得 PointStamped
+
+TOP_BAND = 0.006      # 比最高點低多少以內算「頂面」（公尺）
+
+
+def quat_to_R(q):
+    x, y, z, w = q.x, q.y, q.z, q.w
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 
 class Locate(Node):
     def __init__(self):
         super().__init__('locate_object')
+        self.declare_parameter('method', 'top')       # top / center
         self.bridge = CvBridge()
-        self.K = None          # 相機內參
-        self.depth = None      # 最新一張深度圖
+        self.K = None
+        self.depth = None
         self.tf = Buffer()
         TransformListener(self.tf, self)
         self.create_subscription(CameraInfo, '/camera/camera_info', self.on_info, 10)
@@ -33,43 +49,57 @@ class Locate(Node):
     def on_depth(self, msg):
         self.depth = self.bridge.imgmsg_to_cv2(msg, '32FC1')
 
-    # ★ 只有這個函式在「找物體」；B 段換成 YOLO 只改這裡
-    def find_pixel(self, bgr):
+    # ★ 找物體：回傳「物體的像素遮罩」。B 段換成 YOLO 只改這裡（用框框當遮罩）
+    def find_mask(self, bgr):
         hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-        mask = cv2.inRange(hsv, (0, 120, 70), (10, 255, 255)) | \
+        return cv2.inRange(hsv, (0, 120, 70), (10, 255, 255)) | \
                cv2.inRange(hsv, (170, 120, 70), (180, 255, 255))
-        m = cv2.moments(mask)
-        if m['m00'] < 50:                     # 紅色太少 = 沒看到
-            return None
-        return int(m['m10'] / m['m00']), int(m['m01'] / m['m00'])
 
     def on_image(self, msg):
         if self.K is None or self.depth is None:
             return
-        px = self.find_pixel(self.bridge.imgmsg_to_cv2(msg, 'bgr8'))
-        if px is None:
-            return
-        u, v = px
-        z = float(self.depth[v, u])
-        if not np.isfinite(z) or z <= 0:
+        mask = self.find_mask(self.bridge.imgmsg_to_cv2(msg, 'bgr8'))
+        vs, us = np.nonzero(mask)
+        if len(us) < 50:                      # 紅色太少 = 沒看到
             return
         fx, cx, fy, cy = self.K[0], self.K[2], self.K[4], self.K[5]
-
-        p = PointStamped()
-        p.header.stamp = msg.header.stamp
-        p.header.frame_id = 'camera_link_optical'
-        p.point.x = (u - cx) * z / fx
-        p.point.y = (v - cy) * z / fy
-        p.point.z = z
         try:
-            q = self.tf.transform(p, 'base_link', timeout=Duration(seconds=0.2))
+            t = self.tf.lookup_transform('base_link', 'camera_link_optical', Time())
         except Exception as e:
             self.get_logger().warn(f'TF 還沒好：{e}')
             return
-        self.pub.publish(q)
+        R = quat_to_R(t.transform.rotation)
+        T = np.array([t.transform.translation.x, t.transform.translation.y, t.transform.translation.z])
+
+        def to_base(u, v, z):                 # 像素 + 深度 → 相機座標 → base_link
+            p = np.stack([(u - cx) * z / fx, (v - cy) * z / fy, z], axis=-1)
+            return p @ R.T + T
+
+        # 中心法
+        uc, vc = int(us.mean()), int(vs.mean())
+        zc = float(self.depth[vc, uc])
+        center = to_base(np.array(uc), np.array(vc), np.array(zc)) if np.isfinite(zc) and zc > 0 else None
+
+        # 頂面法
+        z = self.depth[vs, us].astype(np.float64)
+        ok = np.isfinite(z) & (z > 0)
+        if ok.sum() < 20:
+            return
+        P = to_base(us[ok], vs[ok], z[ok])
+        top = P[P[:, 2] > P[:, 2].max() - TOP_BAND]
+        topc = top.mean(axis=0)
+
+        use = center if self.get_parameter('method').value == 'center' and center is not None else topc
+        out = PointStamped()
+        out.header.stamp = msg.header.stamp
+        out.header.frame_id = 'base_link'
+        out.point.x, out.point.y, out.point.z = map(float, use)
+        self.pub.publish(out)
+
+        c = '沒有深度' if center is None else f'({center[0]:.3f}, {center[1]:.3f}, {center[2]:.3f})'
         self.get_logger().info(
-            f'像素 ({u},{v}) 深度 {z:.2f} m → base_link '
-            f'({q.point.x:.3f}, {q.point.y:.3f}, {q.point.z:.3f})')
+            f'中心法 {c}   頂面法 ({topc[0]:.3f}, {topc[1]:.3f}, {topc[2]:.3f})  '
+            f'[紅色 {len(us)} 點，頂面 {len(top)} 點]')
 
 
 def main():
@@ -78,5 +108,5 @@ def main():
     rclpy.shutdown()
 
 
-if __name__ == '__main__':      # B 段在 venv 裡直接用 python3 跑時需要
+if __name__ == '__main__':
     main()
