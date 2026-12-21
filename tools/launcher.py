@@ -85,9 +85,9 @@ def command_for(key, args):
     return f'echo "不認得的按鈕：{key}"'
 
 
-TITLES = {
-    'clean': '清理', 'start_all': 'Gazebo+MoveIt', 'cam': 'ESP32 鏡頭', 'view_sim': '模擬相機畫面',
-    'view_cam': 'ESP32 畫面', 'hz': 'hz', 'box': '放紅方塊', 'locate': '辨識', 'goto': '走過去',
+TITLES = {      # 也是 tmux 分頁名稱：不要有空白
+    'clean': '清理', 'start_all': 'Gazebo+MoveIt', 'cam': 'ESP32鏡頭', 'view_sim': '模擬相機畫面',
+    'view_cam': 'ESP32畫面', 'hz': 'hz', 'box': '放紅方塊', 'locate': '辨識', 'goto': '走過去',
     'build': 'build', 'sync': '收工同步', 'shell': '終端機',
 }
 
@@ -143,7 +143,7 @@ def ensure_session():
 
 def windows():
     out = tmux('list-windows', '-t', SESSION, '-F', '#{window_name}').stdout
-    return out.split()
+    return [w for w in out.splitlines() if w]
 
 
 IDLE = {'bash', 'sh', 'zsh', '-bash'}
@@ -155,40 +155,74 @@ def busy(win):
     return cmd not in IDLE
 
 
+def window_name(key, args):
+    if key == 'hz':                                                # 點雲 hz、鏡頭 hz 分開兩頁
+        return 'hz-鏡頭' if args and 'compressed' in args[0] else 'hz-點雲'
+    return TITLES.get(key, key)
+
+
 def run_in_terminal(key, *args):
-    """規則（12/21 作者要的）：
-    - 那個程式已經在跑 → 不重開，直接切到它那一頁
-    - 沒在跑（沒有那頁，或那頁已經結束）→ 在那頁開起來
-    - 想重開：在那頁 Ctrl+C 停掉，再按一次按鈕
+    """規則（12/21 作者要的）：每個指令最多一頁
+    - 一直跑的（Gazebo、鏡頭、辨識、看畫面、hz）：那頁已經存在 → 只切過去（不管在跑還是已經停了）
+                                                  那頁不存在 → 開一頁跑
+      想重開：到那頁按 ↑ 再按 Enter（或那頁打 exit 關掉，再按按鈕）
+    - 跑一下就結束的（放方塊、走過去、build、同步、清理）：那頁閒著 → 在同一頁再跑一次
+                                                         那頁還在跑 → 只切過去
     """
     if not shutil.which('tmux'):
         open_tab(key, *args)
         return '（沒有 tmux，用新分頁；sudo apt install -y tmux 之後就會在同一個終端機）'
     ensure_session()
-    cmd = command_for(key, list(args))
-    name = TITLES.get(key, key) if key in LONG else '工作'
+    name = window_name(key, args)
 
     if key == 'clean':                                             # 清理：其他分頁全部關掉
         for w in windows():
-            if w != '工作':
+            if w != name:
                 tmux('kill-window', '-t', f'{SESSION}:{w}')
 
-    if name not in windows():
-        tmux('new-window', '-t', SESSION, '-n', name)
-        time.sleep(0.3)                                            # 等 bash 讀完 .bashrc
-        msg = '開起來了'
-    elif busy(name):
+    exists = name in windows()
+    if exists and (key in LONG or busy(name)):
         tmux('select-window', '-t', f'{SESSION}:{name}')
-        if key in LONG:
-            return f'「{name}」已經在跑 → 切過去（要重開：在那頁 Ctrl+C，再按一次）'
-        return f'「工作」頁還在跑上一個指令，先等它結束或在那頁 Ctrl+C'
-    else:
-        msg = '開起來了' if key in LONG else '已送出'
+        state = '在跑' if busy(name) else '已經停了（要重開：在那頁按 ↑ 再 Enter）'
+        return f'→ 切到「{name}」（{state}）'
 
+    if not exists:
+        tmux('new-window', '-t', SESSION, '-n', name)
+        time.sleep(0.4)                                            # 等 bash 讀完 .bashrc
+    cmd = command_for(key, list(args))
     tmux('send-keys', '-t', f'{SESSION}:{name}', '-l', cmd)
     tmux('send-keys', '-t', f'{SESSION}:{name}', 'Enter')
     tmux('select-window', '-t', f'{SESSION}:{name}')
-    return f'→「{name}」頁：{msg}'
+    return f'→「{name}」：開始跑'
+
+
+# ---------------------------------------------------------------------------
+# 自動找 ESP32 鏡頭：掃同一個網段誰開了 port 81（鏡頭的串流）
+# ---------------------------------------------------------------------------
+def scan_cam(timeout=0.4):
+    import socket
+    from concurrent.futures import ThreadPoolExecutor
+    ip = find_cam_ip()                                             # 先看 ARP 表（最快）
+    if ip:
+        return ip
+    try:
+        mine = subprocess.run(['hostname', '-I'], capture_output=True, text=True).stdout.split()
+    except FileNotFoundError:
+        return None
+    nets = {'.'.join(a.split('.')[:3]) for a in mine if a.startswith('192.168.')}
+
+    def probe(addr):
+        try:
+            with socket.create_connection((addr, 81), timeout=timeout):
+                return addr
+        except OSError:
+            return None
+    cands = [f'{n}.{k}' for n in nets for k in range(2, 255) if f'{n}.{k}' not in mine]
+    with ThreadPoolExecutor(64) as ex:
+        for r in ex.map(probe, cands):
+            if r:
+                return r
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -285,6 +319,36 @@ def gui():
     btn(f, '開鏡頭 node', 'cam', 1, 0, lambda: [ip.get().strip()] if ip.get().strip() else [])
     btn(f, '看鏡頭畫面', 'view_cam', 1, 1)
     btn(f, '鏡頭 hz', 'hz', 2, 0, lambda: ['/camera/image/compressed'])
+    auto = tk.BooleanVar(value=True)
+    ttk.Checkbutton(f, text='鏡頭上線就自動開 node', variable=auto).grid(row=2, column=1, sticky='w', padx=6)
+    cam_state = tk.StringVar(value='鏡頭：檢查中…')
+    ttk.Label(f, textvariable=cam_state).grid(row=3, column=0, columnspan=2, sticky='w', padx=6)
+    ttk.Label(f, text='示教器相機頁會自動顯示鏡頭畫面（要先開 Gazebo+MoveIt，裡面有橋接程式）').grid(row=4, column=0, columnspan=2, sticky='w', padx=6)
+
+    import threading
+
+    def cam_loop():
+        while True:
+            found = ip.get().strip() or scan_cam()
+            def update(found=found):
+                if not found:
+                    cam_state.set('鏡頭：沒找到（有插電嗎？或在上面 IP 欄手動填）')
+                    return
+                running = shutil.which('tmux') and tmux('has-session', '-t', SESSION).returncode == 0 \
+                    and 'ESP32鏡頭' in windows() and busy('ESP32鏡頭')
+                if running:
+                    cam_state.set(f'鏡頭：{found} ✔ node 在跑（示教器相機頁有畫面）')
+                elif auto.get() and not (shutil.which('tmux') and tmux('has-session', '-t', SESSION).returncode == 0
+                                         and 'ESP32鏡頭' in windows()):
+                    run_in_terminal('cam', found)                  # 只在「還沒有那頁」時自動開，不會一直搶畫面
+                    cam_state.set(f'鏡頭：{found} → 自動開 node')
+                elif 'ESP32鏡頭' in windows():
+                    cam_state.set(f'鏡頭：{found}（node 停了：到「ESP32鏡頭」頁按 ↑ 再 Enter）')
+                else:
+                    cam_state.set(f'鏡頭：{found}（node 沒開，按「開鏡頭 node」）')
+            root.after(0, update)
+            time.sleep(8)
+    threading.Thread(target=cam_loop, daemon=True).start()
 
     f = group('④ 其他', 3)
     btn(f, 'build（rb）', 'build', 0, 0)
