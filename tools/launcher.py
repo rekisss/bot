@@ -289,6 +289,17 @@ def gui():
     f = group('④ 其他', 3)
     btn(f, 'build（rb）', 'build', 0, 0)
     btn(f, '空白終端機', 'shell', 0, 1)
+    def open_url(u):
+        subprocess.Popen(['explorer.exe', u])          # 用 Windows 預設瀏覽器開
+        status.set(f'開網頁：{u}')
+    ttk.Button(f, text='指令網站', width=18,
+               command=lambda: open_url('https://rekisss.github.io/bot/')).grid(row=3, column=0, **pad)
+    ttk.Button(f, text='操作手冊（guide）', width=18,
+               command=lambda: open_url('https://github.com/rekisss/bot/blob/main/docs/guide.md')).grid(row=3, column=1, **pad)
+    ttk.Button(f, text='口試問答', width=18,
+               command=lambda: open_url('https://github.com/rekisss/bot/blob/main/docs/interview.md')).grid(row=4, column=0, **pad)
+    ttk.Button(f, text='學習歷程', width=18,
+               command=lambda: open_url('https://github.com/rekisss/bot/blob/main/docs/portfolio.md')).grid(row=4, column=1, **pad)
     ttk.Label(f, text='收工說明').grid(row=1, column=0, sticky='w', padx=6)
     msg = ttk.Entry(f, width=22); msg.insert(0, '今天做了什麼'); msg.grid(row=1, column=1, sticky='ew', padx=6)
     btn(f, '收工同步（sync.sh）', 'sync', 2, 0, lambda: msg.get().split(), span=2)
