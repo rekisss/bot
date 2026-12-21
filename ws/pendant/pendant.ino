@@ -1,6 +1,10 @@
 // =====================================================================
-//  機械手臂示教器 v6  —  ESP32-S3 (N16R8) + 4 吋 ST7796 觸控螢幕
-//  分頁：3D / 移動（MoveIt）/ 相機 / 關節 / 末端 / 系統
+//  機械手臂示教器 v7  —  ESP32-S3 (N16R8) + 4 吋 ST7796 觸控螢幕
+//  分頁：3D / 相機 / 儀表 / 任務 / 示教 / 辨識
+//
+//  v7（12/22）：作者覺得只有 3D、相機常用 → 關節／末端／系統合併成「儀表」一頁；
+//      新增 任務（快捷鍵）、示教（記錄＋重播）、辨識（步驟 12）三頁，一頁一頁做（還沒做的先顯示說明）。
+//      舊的「移動」頁程式碼還留著，任務頁會用到。
 //
 //  v6：自動連線 —— 橋接程式廣播「D」找示教器，這裡回「H,三角形數」，
 //      電腦就知道我的 IP、會自動連上並傳網格。插電幾秒就有畫面，不用改任何 IP。
@@ -80,9 +84,10 @@ WiFiClient bulk;
 
 // ===== 版面 =====
 const int SIDE_W = 80, VIEW_W = 400, VIEW_H = 320;
-enum { PG_3D, PG_MOVE, PG_CAM, PG_JOINT, PG_TOOL, PG_SYS, PAGES };
-const char* pageName[PAGES] = {"3D", "移動", "相機", "關節", "末端", "系統"};
-int page = PG_SYS;                         // 開機先顯示系統頁（看得到連線狀態）
+enum { PG_3D, PG_CAM, PG_DASH, PG_TASK, PG_TEACH, PG_DETECT, PAGES,
+       PG_MOVE, PG_JOINT, PG_TOOL, PG_SYS };   // PAGES 後面的是舊頁面：程式還在，但左邊欄不顯示
+const char* pageName[PAGES] = {"3D", "相機", "儀表", "任務", "示教", "辨識"};
+int page = PG_DASH;                        // 開機先看儀表（連線狀態一眼就知道）
 bool dirty = true;
 
 // ===== 從 ROS 2 收到的資料 =====
@@ -717,6 +722,77 @@ void drawToolPage() {
   view.setTextSize(1);
 }
 
+
+// =====================================================================
+//  分頁：儀表（v7）—— 關節 + 末端 + 系統 合併成一頁
+//  上：6 個關節（角度 + 長條，接近極限變紅，點一下選取 → 3D 頁高亮）
+//  下：tool0 位置／姿態、連線燈號
+// =====================================================================
+const int DROW_Y = 30, DROW_H = 32;
+
+void dot(int x, int y, bool ok) { view.fillCircle(x, y, 5, ok ? TFT_GREEN : TFT_RED); }
+
+void drawDashPage() {
+  view.fillScreen(TFT_BLACK);
+  title(selJoint >= 0 ? "儀表（再點一次取消選取）" : "儀表");
+  view.setFont(&fonts::Font0);
+  view.setTextSize(2);
+  const int bx = 140, bw = 250;
+  if (nJ == 0) {
+    view.setFont(&fonts::efontTW_16); view.setTextColor(TFT_RED);
+    view.drawString("等待電腦連線...", 130, 100);
+  }
+  for (int i = 0; i < nJ; i++) {
+    int y = DROW_Y + i * DROW_H;
+    bool sel = (i == selJoint), warn = nearLimit(i);
+    if (sel) view.fillRect(0, y, VIEW_W, DROW_H - 2, 0x0926);
+    view.setTextColor(warn ? TFT_RED : TFT_WHITE);
+    view.setCursor(6, y + 8);
+    view.printf("J%d%7.1f", i + 1, joints[i]);
+    float lo = -180, hi = 180;
+    if (hasLimit && jHi[i] - jLo[i] <= 720 && jHi[i] > jLo[i]) { lo = jLo[i]; hi = jHi[i]; }
+    auto toX = [&](float a) { return bx + (int)((constrain(a, lo, hi) - lo) / (hi - lo) * bw); };
+    int x0 = toX(0), xv = toX(joints[i]);
+    view.drawRect(bx - 1, y + 5, bw + 2, 20, TFT_DARKGREY);
+    view.fillRect(min(x0, xv), y + 6, abs(xv - x0) + 1, 18, warn ? TFT_RED : (sel ? TFT_CYAN : TFT_GREEN));
+    view.drawFastVLine(x0, y + 2, 26, TFT_WHITE);
+  }
+  int y = DROW_Y + 6 * DROW_H + 4;                         // 下半部
+  view.drawFastHLine(0, y - 3, VIEW_W, TFT_DARKGREY);
+  view.setTextSize(2);
+  view.setTextColor(TFT_GREEN);
+  view.setCursor(6, y + 2);
+  if (hasEE) view.printf("XYZ %5.0f %5.0f %5.0f mm", ee[0], ee[1], ee[2]);
+  else       view.print("XYZ  --");
+  view.setTextColor(TFT_YELLOW);
+  view.setCursor(6, y + 22);
+  if (hasEE) view.printf("RPY %5.0f %5.0f %5.0f deg", ee[3], ee[4], ee[5]);
+  else       view.print("RPY  --");
+
+  bool online = millis() - lastPkt < 1000, tcpOk = bulk && bulk.connected();
+  view.setFont(&fonts::efontTW_16); view.setTextSize(1);
+  int sy = y + 46;
+  dot(12, sy + 8, online);  view.setTextColor(TFT_LIGHTGREY); view.drawString("ROS", 22, sy);
+  dot(72, sy + 8, tcpOk);   view.drawString("網格/影像", 82, sy);
+  dot(172, sy + 8, camFps > 0); view.drawString(String("相機 ") + camFps + " fps", 182, sy);
+  view.setTextColor(TFT_DARKGREY);
+  view.drawString(WiFi.localIP().toString(), 290, sy);
+  view.setTextSize(1);
+}
+
+// 還沒做的頁面：先告訴自己這頁要做什麼
+void drawTodoPage(const char* name, const char* l1, const char* l2, const char* l3) {
+  view.fillScreen(TFT_BLACK);
+  title(name);
+  view.setFont(&fonts::efontTW_16);
+  view.setTextColor(TFT_LIGHTGREY);
+  view.drawString(l1, 12, 60);
+  view.drawString(l2, 12, 90);
+  view.drawString(l3, 12, 120);
+  view.setTextColor(TFT_DARKGREY);
+  view.drawString("（下一版韌體）", 12, 170);
+}
+
 // =====================================================================
 //  分頁 5：系統
 // =====================================================================
@@ -747,6 +823,10 @@ void render() {
   switch (page) {
     case PG_3D:    draw3DPage();    break;
     case PG_MOVE:  drawMovePage();  break;
+    case PG_DASH:  drawDashPage();  break;
+    case PG_TASK:  drawTodoPage("任務", "大按鈕：回原點、夾爪朝下預備、", "走到辨識到的物體、急停", "不用開電腦終端機就能下指令"); break;
+    case PG_TEACH: drawTodoPage("示教", "按「記錄」存下手臂現在的姿勢", "存好幾個點後按「播放」", "手臂依序走一遍"); break;
+    case PG_DETECT:drawTodoPage("辨識", "相機畫面框出紅方塊", "顯示頂面法算出的座標", "按「走過去」手臂就過去"); break;
     case PG_CAM:   drawCamPage();   break;
     case PG_JOINT: drawJointPage(); break;
     case PG_TOOL:  drawToolPage();  break;
@@ -886,6 +966,9 @@ void handleTouch() {
     } else if (page == PG_JOINT) {
       int row = (y - JROW_Y) / JROW_H;
       if (y >= JROW_Y && row < nJ) { selJoint = (selJoint == row) ? -1 : row; dirty = true; }
+    } else if (page == PG_DASH) {                     // 儀表：點關節那一列 → 選取
+      int row = (y - DROW_Y) / DROW_H;
+      if (y >= DROW_Y && row < nJ && row < 6) { selJoint = (selJoint == row) ? -1 : row; dirty = true; }
     }
     return;
   }
