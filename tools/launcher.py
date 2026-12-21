@@ -144,8 +144,18 @@ def gui():
     import tkinter as tk
     from tkinter import ttk
 
+    import tkinter.font as tkfont
     root = tk.Tk()
-    root.title('r005 控制台')
+    root.title('r005 launcher')            # 視窗標題列由 WSLg 畫，中文可能變方塊 → 用英文
+    # 中文字型：沒有的話中文全變方塊 → sudo apt install -y fonts-noto-cjk
+    fams = set(tkfont.families())
+    for fam in ('Noto Sans CJK TC', 'Noto Sans CJK JP', 'Noto Sans CJK SC', 'WenQuanYi Zen Hei', 'AR PL UMing TW'):
+        if fam in fams:
+            for name in ('TkDefaultFont', 'TkTextFont', 'TkHeadingFont', 'TkMenuFont'):
+                tkfont.nametofont(name).configure(family=fam, size=10)
+            break
+    else:
+        print('⚠ 找不到中文字型 → sudo apt install -y fonts-noto-cjk')
     root.resizable(False, False)
     pad = dict(padx=6, pady=4, sticky='ew')
 

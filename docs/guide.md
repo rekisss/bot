@@ -56,7 +56,7 @@
 > **懶人版：r005 控制台**（12/21 加的）：桌面雙擊「r005 控制台」→ 一個有按鈕的小視窗，按「清理」「Gazebo + MoveIt + RViz」「辨識」「手臂走過去」「收工同步」…，每個按鈕在 Windows Terminal 開一個新分頁跑。第一次設定：
 > ```bash
 > cd ~/bot && git pull
-> sudo apt install -y python3-tk
+> sudo apt install -y python3-tk fonts-noto-cjk
 > python3 ~/bot/tools/launcher.py --install      # 在桌面建捷徑，印 OK 就好
 > ```
 > 新增按鈕：改 `tools/launcher.py` 的 `command_for()` 和 `gui()`。
