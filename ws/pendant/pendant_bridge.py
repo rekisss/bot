@@ -44,6 +44,7 @@ from cv_bridge import CvBridge
 from ament_index_python.packages import get_package_share_directory
 
 import glob
+import subprocess
 from rclpy.action import ActionClient
 
 try:                                                  # MoveIt（沒裝也能跑，只是不能從示教器下指令）
@@ -418,6 +419,9 @@ class PendantBridge(Node):
         self.create_subscription(CompressedImage, CAM_TOPIC, self.on_image, 1)
         self.create_subscription(Float64MultiArray, '/pendant/ghost', self.on_ghost_test, 10)
         self.target, self.target_t = None, 0.0                # locate_object 算出的物體位置（任務頁「走到物體」用）
+        self.locate_proc = None                               # 「走到物體」時自動開的 locate_object
+        self.goto_wait = None                                 # 等辨識結果的開始時間
+        self.create_timer(0.3, self.goto_poll)
         if HAS_MOVEIT:
             self.create_subscription(PointStamped, '/target_point', self.on_target, 10)
         if HAS_MOVEIT:
@@ -777,6 +781,7 @@ class PendantBridge(Node):
         """取消規劃；執行中的話 = 停止（軟體停止，不能取代實機的硬體急停！）"""
         self.pending = None
         self.plan = None
+        self.goto_wait = None
         self.seq += 1
         if self.exec_handle is not None:
             self.exec_handle.cancel_goal_async()
@@ -791,6 +796,26 @@ class PendantBridge(Node):
     def on_target(self, msg):
         self.target = (msg.point.x, msg.point.y, msg.point.z)
         self.target_t = time.time()
+
+    def ensure_locate(self):
+        if self.locate_proc is not None and self.locate_proc.poll() is None:
+            return                                         # 已經在跑
+        log = open(os.path.expanduser('~/.ros/locate_from_pendant.log'), 'w')
+        self.locate_proc = subprocess.Popen(
+            ['ros2', 'run', 'r005_apps', 'locate_object', '--ros-args', '-p', 'use_sim_time:=true'],
+            stdout=log, stderr=subprocess.STDOUT)
+        self.get_logger().info('自動開 locate_object（log：~/.ros/locate_from_pendant.log）')
+
+    def goto_poll(self):
+        if self.goto_wait is None:
+            return
+        if self.target is not None and time.time() - self.target_t < 1.0:
+            self.goto_wait = None
+            self.task('goto')                              # 有新鮮的位置了 → 規劃
+        elif time.time() - self.goto_wait > 8.0:
+            self.goto_wait = None
+            self.get_logger().warn('8 秒內沒辨識到物體：相機看得到嗎？（x < 0.17、沒被手臂擋住）')
+            self.set_status(S_FAIL, -200)
 
     def joint_goal(self, q):
         g = self.make_goal((0, 0, 0), False)
@@ -825,8 +850,10 @@ class PendantBridge(Node):
             g = self.joint_goal(READY_Q)
         elif name == 'goto':
             if self.target is None or time.time() - self.target_t > TARGET_MAX_AGE:
-                self.get_logger().warn('沒有 /target_point → locate_object 有開嗎？相機看得到物體嗎？')
-                self.set_status(S_FAIL, -200)
+                self.ensure_locate()                       # 辨識沒開 → 自動開，等它算出位置再規劃
+                self.goto_wait = time.time()
+                self.set_status(S_PLANNING)
+                self.get_logger().info('走到物體：先辨識（最多等 8 秒）...')
                 return
             x, y, z = self.target
             g = self.down_goal((x, y, z + ABOVE))
@@ -871,6 +898,8 @@ def main():
         pass
     finally:
         node.drop_tcp()
+        if node.locate_proc is not None and node.locate_proc.poll() is None:
+            node.locate_proc.terminate()                   # 自動開的辨識一起關
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

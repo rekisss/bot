@@ -565,7 +565,7 @@ String planText() {
       if (c == -12)  return "目標會碰撞";
       if (c == -6)   return "規劃逾時";
       if (c == -100) return "手臂動過了，請重新規劃";
-      if (c == -200) return "沒有物體（辨識有開嗎？）";
+      if (c == -200) return "沒看到物體（x<0.17、別被手臂擋）";
       return String("規劃失敗 ") + String(c);
     }
     case PS_EXEC:      return "執行中...";
@@ -735,7 +735,7 @@ void drawTaskPage() {
   drawScene();                                             // 上半部：3D + 目標殘影
   drawButton(0,   TASK_ROW1, 133, TASK_BH1, "回原點",   0x2104);
   drawButton(133, TASK_ROW1, 134, TASK_BH1, "夾爪朝下", 0x2104);
-  drawButton(267, TASK_ROW1, 133, TASK_BH1, "走到物體", 0x02B5);
+  drawButton(267, TASK_ROW1, 133, TASK_BH1, "辨識+走過去", 0x02B5);
   drawButton(0,   TASK_ROW2, 133, TASK_BH2, "停止", TFT_RED);
   if (planState == PS_OK)        drawButton(133, TASK_ROW2, 267, TASK_BH2, "執行（看過殘影再按）", 0x0480);
   else if (planState == PS_EXEC) drawButton(133, TASK_ROW2, 267, TASK_BH2, "執行中...", 0x2104, TFT_YELLOW);
