@@ -794,8 +794,11 @@ class PendantBridge(Node):
         if self.play is not None:
             if val == MoveItErrorCodes.SUCCESS:
                 self.play += 1
-                self.play_next()
+                # Gazebo 比真實時間慢，手臂停下來還會晃一下 → 等 1 秒再規劃下一點
+                # （太快規劃的話，軌跡的起點跟手臂實際位置對不上 → 執行失敗 -4）
+                t = self.create_timer(1.0, lambda: (t.cancel(), self.play_next()))
             else:
+                self.get_logger().warn(f'播放停在第 {self.play + 1} 點（執行失敗 {val}）')
                 self.stop_play()
 
     def cancel(self):
