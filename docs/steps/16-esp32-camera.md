@@ -376,6 +376,9 @@ printf '[wsl2]\nnetworkingMode=mirrored\n' > /mnt/c/Users/User/.wslconfig && cat
 | B. 留在 NAT，修示教器連線 | Windows port 轉發（`netsh interface portproxy`），或改成示教器主動連電腦 | DDS 完全不用動 |
 | C. 影像不走 DDS | 鏡頭 node 用 TCP 直接把 JPEG 給橋接程式 | 示教器一定看得到，但 YOLO 之後還是要 DDS 拿影像 |
 
+**12/21 晚上的結論：選 A 的變形 —— 留在 mirrored，改用 Fast DDS。** 做步驟 11 時點雲（約 1 MB）也遇到同一個問題，換 Fast DDS 後 `/camera/points` 有數字（約 2 Hz）。Fast DDS 在同一台電腦上走共享記憶體，不經過 mirrored 的網路。12/20 凌晨 `/big` 在 Fast DDS 下收得到，其實就是答案，只是那晚太亂沒認出來。
+鏡頭影像和示教器相機頁還沒在 Fast DDS 下重測（所有程式含 `pendant_bridge` 都要同一套 RMW）→ 見第 11 節下一步。
+
 以下 6-1 ～ 6-5 是 12/20 凌晨的測試紀錄，留著當教訓。
 
 這一段是 12/20 凌晨卡最久的地方，**跟鏡頭和程式都無關**，是 WSL 的網路環境。照實記下來，下次接著查。
@@ -600,7 +603,8 @@ Gazebo 是模擬世界，實體鏡頭的畫面放不進去；做法是在 Gazebo
 ## 11. 下一步
 
 1. ✅ 確認哪個設定讓影像通的（12/21：平常的 CycloneDDS，見 6-0）
-2. ✅ 測示教器（12/21）：NAT 連不上、mirrored 連得上；但 mirrored 下影像過不了 DDS → **選 6-0-1 的 A / B / C**
+2. ✅ 測示教器（12/21）：NAT 連不上、mirrored 連得上；mirrored 下影像過不了 DDS → 12/21 晚上確定改用 **Fast DDS**（6-0-1）
+2-1. 用 Fast DDS 重測：`esp32_cam` → `hz` 有數字、示教器相機頁 fps 不是 0
 3. （之後）固定 IP（3-8 節），12/21 先不做
 4. 控制台改 VGA + Quality 10，`hz` 確認還有 10 Hz 以上
 5. 示教器相機頁改訂閱 `/camera/image/compressed`（`pendant_bridge.py` 本來就要轉 JPEG 給 ESP32，改完反而省一次解壓再壓縮），注意示教器用 CycloneDDS，跟鏡頭的 DDS 要一致

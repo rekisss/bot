@@ -14,11 +14,11 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 已完成 | 環境、ROS 2、URDF/Gazebo、感測器、教材手臂（ros2_control、IK、MoveIt、Pick & Place 誤差約 1 cm）、r005 雙臂在 Gazebo 跳舞、兩桿 IK 選解動畫、**r005 接 MoveIt（Python 下座標 ✅ 12/07、夾爪朝下 ✅ 12/21）**、示教器自動連線（12/07；WSL 現在是 NAT，要重測） |
-| **剛過關** | **[10 加練：夾爪朝下（姿態限制）](steps/10-r005-moveit.md#加練夾爪朝下姿態限制) ✅ 12/21**：位置差 1～3 mm、姿態差約 1°、J2+J3+J5 = −3.159（預測 ±π），自己算的全部對到 |
-| **下一步** | **[11｜深度相機避障](steps/11-octomap.md)**：先裝 `ros-jazzy-moveit-ros-perception` |
-| 之後 | 11 深度相機避障 → 12 物體辨識 → 13 夾力控制（模擬）→ 14 觸覺夾爪實機 + AI |
-| 實體 | 手臂還沒開始；STM32 控舵機、PWM、計時器中斷已過（12/17～18）；**末端鏡頭 ESP32-S3 CAM 接上 ROS ✅（[16](steps/16-esp32-camera.md)，NAT 下 12.7 Hz）**；**卡在網路取捨**：示教器要 mirrored，但 mirrored 下影像過不了 DDS（[16 第 6-0-1 節](steps/16-esp32-camera.md#6-0-1-改回-mirrored-之後1221-凌晨)，A／B／C 待選）；示教器觸控 ✅ 12/21 修好 |
+| 已完成 | 環境、ROS 2、URDF/Gazebo、感測器、教材手臂（ros2_control、IK、MoveIt、Pick & Place 誤差約 1 cm）、r005 雙臂在 Gazebo 跳舞、兩桿 IK 選解動畫、**r005 接 MoveIt（Python 下座標 ✅ 12/07、夾爪朝下 ✅ 12/21）**、**深度相機避障 OctoMap ✅ 12/21**、示教器自動連線（mirrored 下 ✅） |
+| **剛過關** | **[11 深度相機避障](steps/11-octomap.md) ✅ 12/21**：固定深度相機 → 點雲 → OctoMap，中間放柱子，MoveIt 自己繞過去。順便解開 mirrored 下大訊息過不了 DDS 的問題：**改用 Fast DDS** |
+| **下一步** | **[12｜物體辨識](steps/12-object-detection.md)**；另外：把 Fast DDS 寫進 `~/.bashrc`、確認示教器相機頁在 Fast DDS 下有畫面 |
+| 之後 | 12 物體辨識 → 13 夾力控制（模擬）→ 14 觸覺夾爪實機 + AI |
+| 實體 | 手臂還沒開始；STM32 控舵機、PWM、計時器中斷已過（12/17～18）；**末端鏡頭 ESP32-S3 CAM 接上 ROS ✅（[16](steps/16-esp32-camera.md)，NAT 下 12.7 Hz）**；網路取捨 12/21 晚上解開：**留在 mirrored + 改用 Fast DDS**，大訊息就過得去（[16 第 6-0-1 節](steps/16-esp32-camera.md#6-0-1-改回-mirrored-之後1221-凌晨)）；示教器觸控 ✅ 12/21 修好 |
 
 ---
 
@@ -38,7 +38,7 @@
 | 08 | [Pick & Place](steps/08-pick-and-place.md) | 夾起方塊放到指定位置 | ✅ |
 | 09 | [自己的手臂 r005](steps/09-r005-arm.md) | SolidWorks → URDF → Gazebo 雙臂 | ✅ |
 | 10 | [r005 接 MoveIt](steps/10-r005-moveit.md) | 用 Python 讓 r005 走到指定座標 | ✅（12/07）；加練姿態限制 ✅（12/21） |
-| 11 | [深度相機避障](steps/11-octomap.md) | 放箱子擋路，手臂自己繞過（沒手動加障礙物） | ⬜ **下一步** |
+| 11 | [深度相機避障](steps/11-octomap.md) | 放箱子擋路，手臂自己繞過（沒手動加障礙物） | ✅（12/21）|
 | 12 | [物體辨識](steps/12-object-detection.md) | 鏡頭找到物體 → 算出 3D 座標 → 手臂走到正上方 | ⬜ |
 | 13 | [夾力控制（模擬）](steps/13-grip-force.md) | 夾力穩在設定值，加雜訊也不抖 | ⬜ |
 | 14 | [觸覺夾爪實機 + AI](steps/14-tactile-learning.md) | 有觸覺 vs 無觸覺的成功率對照 | ⬜ |
@@ -166,6 +166,7 @@ chmod +x ~/bot/tools/sync.sh
 | Gazebo / RViz 黑畫面 | `gz sim --render-engine ogre`；確認 `echo $GALLIUM_DRIVER` 是 `d3d12` |
 | MoveIt `Didn't receive robot state` | `ros2 param set /move_group use_sim_time true` |
 | 貼上的東西亂掉 | 先 `Ctrl+C` 清空那一行，一次貼一行 |
+| 小 topic 有數字、影像或點雲 `hz` 沒數字（WSL mirrored） | 每個終端機都先 `unset CYCLONEDDS_URI FASTRTPS_DEFAULT_PROFILES_FILE ROS_DISCOVERY_SERVER` + `export RMW_IMPLEMENTATION=rmw_fastrtps_cpp`，全部重開（[11 實際做法第 0 節](steps/11-octomap.md#0-ddsmirrored-模式要用-fast-dds)） |
 | `ros2 topic list` 卡住（連 `/rosout` 都沒有）、`ros2 daemon stop` 也卡住 | daemon 卡死：`pkill -9 -f _ros2_daemon`；指令加 `--no-daemon` |
 | `ros2 run` 之後打的指令都沒反應 | `ros2 run` / `launch` / `topic hz` 會佔住視窗 → 另開一個終端機 |
 | 一個 node 有在送，另一個視窗收不到 | 兩個視窗的 DDS 設定不一樣（`echo $RMW_IMPLEMENTATION` 比對）、daemon 是舊的、或大訊息傳不過去 → 先 `pkill -9 -f _ros2_daemon`，不行就 `wsl --shutdown` 全部重開，用原本的設定再測（[16 第 6 節](steps/16-esp32-camera.md#6-dds-環境為什麼另一個終端機一直收不到1221-解開)）。不要一邊改設定一邊測 |

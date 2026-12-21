@@ -69,8 +69,10 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 
 - 已完成 01–09、10（r005 接上 MoveIt，12/07 Python 下座標過關）、15 示教器的顯示與自動連線
 - 10 的「加練：夾爪朝下（姿態限制）」✅ 12/21 對完答案：tool0 (0.299, 0.003, 0.278)、四元數 ≈ [1,0,0,0]、J2+J3+J5 = −3.159
-- 下一步：11 深度相機避障（OctoMap），前置 `sudo apt install ros-jazzy-moveit-ros-perception`
-- 之後：12 物體辨識、13 夾力控制、14 觸覺夾爪實機 + AI。實體手臂還沒開始
+- 11 深度相機避障 ✅ 12/21：自己的世界檔 `worlds/r005.sdf`（Sensors 外掛）、固定 RGBD 相機掛 `base_link`、`optical_frame_id` 用 `camera_link`、`sensors_3d.yaml` + `start_all` 加 octomap 參數
+- **DDS：WSL 是 mirrored，所有終端機要 `export RMW_IMPLEMENTATION=rmw_fastrtps_cpp`**（並 unset `CYCLONEDDS_URI` 等）；CycloneDDS 在 mirrored 下大訊息（影像、點雲）過不去
+- 下一步：12 物體辨識
+- 之後：13 夾力控制、14 觸覺夾爪實機 + AI。實體手臂還沒開始
 - 延伸 16 末端鏡頭（2026-12-21 A 過關）：ESP32-S3 CAM（OV3660）→ `esp32_cam.py` → `/camera/image/compressed`，**平常的 CycloneDDS 就收得到（12.7 Hz）**，`fastdds.sh` 不用。ESP32 的 IP 不固定（`.116`、`.114`），每次先查。**12/21 凌晨：WSL 已改回 mirrored**（示教器要），但 mirrored 下影像過不了 DDS（hz 沒數字、示教器相機 fps 0），A 調 DDS／B NAT+修示教器連線／C 影像走 TCP 待選（步驟 16 第 6-0-1 節）。示教器重燒過韌體、橋接改收 `/camera/image/compressed`、觸控 12/21 修好（線沒接觸到＋排針順序）
 
 ## 已知的坑（回答前先想一下是不是同一個）
@@ -85,6 +87,7 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 | Gazebo `D3D12: Removing Device` | WSL 與 Windows 顯示卡斷線 → PowerShell `wsl --shutdown` |
 | `ros2 topic list` / `ros2 daemon stop` 卡住 | daemon 卡死 → `pkill -9 -f _ros2_daemon`，指令加 `--no-daemon` |
 | 鏡頭 node 有送，另一個終端機收不到 | 殘留程式 / daemon / 視窗設定不一致 → 砍 daemon，不行就 `wsl --shutdown`，用原本的 CycloneDDS 重測（步驟 16 第 6-0 節） |
+| 小 topic 有數字、影像／點雲 `hz` 沒數字 | WSL mirrored + CycloneDDS 大訊息過不去 → 所有終端機改 Fast DDS（步驟 11 實際做法第 0 節） |
 | 鏡頭 node `No route to host` | ESP32 IP 換了 → 序列埠看 IP，或 `ip neigh \| grep -i e0:72:a1` |
 | 換控制器後 `START_STATE_IN_COLLISION` | SRDF 的 `disable_collisions` 是 0 → Setup Assistant 重跑 Self-Collisions |
 
