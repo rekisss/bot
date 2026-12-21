@@ -99,6 +99,8 @@ READY_Q = [0.0026, -0.2550, -1.4500, 0.0141, -1.4539, -3.1301]       # 夾爪朝
 ABOVE = 0.05                                                         # 走到物體：停在頂面上方幾公尺
 TEACH_FILE = os.path.expanduser('~/pendant/teach_points.json')       # 示教點存這裡（重開還在）
 TEACH_MAX = 10
+ARRIVE_TOL = math.radians(2.0)                                       # 播放：每個關節離目標 < 2° 才算到
+ARRIVE_TIMEOUT = 20.0                                                # 最多等幾秒
 TARGET_MAX_AGE = 3.0                                                 # /target_point 超過幾秒沒更新就不算
 GHOST_REACHED = 0.02                        # 每個關節都離目標 < 0.02 rad → 算到達，殘影消失
 # ====================================================================
@@ -793,10 +795,9 @@ class PendantBridge(Node):
         self.get_logger().info('執行完成' if val == MoveItErrorCodes.SUCCESS else f'執行失敗（{val}）')
         if self.play is not None:
             if val == MoveItErrorCodes.SUCCESS:
-                self.play += 1
-                # Gazebo 比真實時間慢，手臂停下來還會晃一下 → 等 1 秒再規劃下一點
-                # （太快規劃的話，軌跡的起點跟手臂實際位置對不上 → 執行失敗 -4）
-                t = self.create_timer(1.0, lambda: (t.cancel(), self.play_next()))
+                # 「執行完成」不代表手臂真的到了：Gazebo 比真實時間慢、手臂跟不上命令。
+                # → 一直看 /joint_states，6 個關節都離這一點 < ARRIVE_TOL 才算到；最多等 ARRIVE_TIMEOUT 秒
+                self.wait_arrive(self.teach[self.play])
             else:
                 self.get_logger().warn(f'播放停在第 {self.play + 1} 點（執行失敗 {val}）')
                 self.stop_play()
@@ -953,6 +954,25 @@ class PendantBridge(Node):
         self.tx(f'V,{self.play + 1},{len(self.teach)}')
         self.get_logger().info(f'播放第 {self.play + 1}/{len(self.teach)} 點')
         self.send_plan(self.joint_goal(self.teach[self.play]))
+
+    def wait_arrive(self, q):
+        t0 = time.time()
+        self.get_logger().info(f'等手臂真的走到第 {self.play + 1} 點...')
+
+        def check():
+            if self.play is None:                          # 中途按了停止
+                timer.cancel()
+                return
+            err = max(abs(self.pos.get(j, 0.0) - v) for j, v in zip(ARM_JOINTS, q))
+            if err < ARRIVE_TOL or time.time() - t0 > ARRIVE_TIMEOUT:
+                timer.cancel()
+                if err >= ARRIVE_TOL:
+                    self.get_logger().warn(f'等了 {ARRIVE_TIMEOUT:.0f} 秒還差 {math.degrees(err):.1f}°，先走下一點')
+                else:
+                    self.get_logger().info(f'到了（{time.time() - t0:.1f} 秒，誤差 {math.degrees(err):.1f}°）')
+                self.play += 1
+                self.play_next()
+        timer = self.create_timer(0.2, check)
 
     def stop_play(self):
         if self.play is not None:
