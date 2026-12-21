@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """r005 控制台：點按鈕就開 Gazebo / RViz / 鏡頭 / 辨識 …
 
-每個按鈕會在 Windows Terminal 開一個新分頁跑那個指令（看得到輸出，Ctrl+C 停掉）。
+全部在同一個終端機（tmux）裡跑，看 run_in_terminal() 的說明。
 
 第一次（在 Ubuntu 終端機）：
-    sudo apt install -y python3-tk
+    sudo apt install -y python3-tk fonts-noto-cjk tmux
     python3 ~/bot/tools/launcher.py --install     # 在 Windows 桌面建「r005 控制台」捷徑
 之後：雙擊桌面捷徑，或 python3 ~/bot/tools/launcher.py
 
@@ -12,6 +12,7 @@
 """
 import base64
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -103,12 +104,72 @@ def run_mode(key, args):
 # 開新分頁
 # ---------------------------------------------------------------------------
 def open_tab(key, *args):
+    """舊做法：每按一次開一個新分頁（沒有 tmux 時用）"""
     inner = ['wsl.exe', '-d', DISTRO, '--', 'python3', HERE, '--run', key, *args]
     title = TITLES.get(key, key)
     if shutil.which('wt.exe'):
         subprocess.Popen(['wt.exe', '-w', '0', 'new-tab', '--title', title, *inner])
     else:                                          # 沒有 Windows Terminal：開一般主控台視窗
         subprocess.Popen(['cmd.exe', '/c', 'start', title, *inner])
+
+
+# ---------------------------------------------------------------------------
+# 新做法（12/21）：全部在「同一個終端機」裡 —— 用 tmux
+#   會一直跑的（Gazebo、鏡頭、辨識…）→ 各自一個 tmux 小分頁，再按一次 = 先停掉舊的再重開
+#   跑一下就結束的（放方塊、走過去、build、同步…）→ 都打進「工作」那一頁
+#   tmux 下面那排是分頁名稱：滑鼠點就能切換；Ctrl+B 再按 N = 下一頁
+# ---------------------------------------------------------------------------
+SESSION = 'r005'
+LONG = {'start_all', 'cam', 'view_sim', 'view_cam', 'locate', 'hz'}
+
+
+def tmux(*a, **kw):
+    return subprocess.run(['tmux', *a], capture_output=True, text=True, **kw)
+
+
+def ensure_session():
+    if tmux('has-session', '-t', SESSION).returncode != 0:
+        tmux('new-session', '-d', '-s', SESSION, '-n', '工作', '-x', '220', '-y', '50')
+        tmux('set', '-t', SESSION, 'mouse', 'on')                  # 滑鼠點分頁、捲動
+        tmux('set', '-t', SESSION, 'history-limit', '20000')
+        tmux('set', '-t', SESSION, 'status-style', 'bg=colour24,fg=white')
+    if not tmux('list-clients', '-t', SESSION).stdout.strip():    # 還沒有視窗在看 → 開一個
+        inner = ['wsl.exe', '-d', DISTRO, '--', 'tmux', 'attach', '-t', SESSION]
+        if shutil.which('wt.exe'):
+            subprocess.Popen(['wt.exe', '-w', '0', 'new-tab', '--title', 'r005', *inner])
+        else:
+            subprocess.Popen(['cmd.exe', '/c', 'start', 'r005', *inner])
+
+
+def windows():
+    out = tmux('list-windows', '-t', SESSION, '-F', '#{window_name}').stdout
+    return out.split()
+
+
+def run_in_terminal(key, *args):
+    if not shutil.which('tmux'):
+        open_tab(key, *args)
+        return '（沒有 tmux，用新分頁；sudo apt install -y tmux 之後就會在同一個終端機）'
+    ensure_session()
+    cmd = command_for(key, list(args))
+    name = TITLES.get(key, key)
+    if key == 'clean':                                             # 清理：其他分頁全部關掉
+        for w in windows():
+            if w != '工作':
+                tmux('kill-window', '-t', f'{SESSION}:{w}')
+    if key in LONG:
+        if name in windows():                                      # 已經在跑 → 停掉重開
+            tmux('kill-window', '-t', f'{SESSION}:{name}')
+        tmux('new-window', '-t', SESSION, '-n', name,
+             f"bash -ic {shlex.quote(cmd + '; echo; echo \"（結束了，這頁可以打字）\"; exec bash')}")
+    else:
+        if '工作' not in windows():
+            tmux('new-window', '-t', SESSION, '-n', '工作')
+        tmux('send-keys', '-t', f'{SESSION}:工作', '-l', cmd)
+        tmux('send-keys', '-t', f'{SESSION}:工作', 'Enter')
+        name = '工作'
+    tmux('select-window', '-t', f'{SESSION}:{name}')
+    return f'→ 終端機的「{name}」分頁'
 
 
 # ---------------------------------------------------------------------------
@@ -161,13 +222,13 @@ def gui():
     root.resizable(False, False)
     pad = dict(padx=6, pady=4, sticky='ew')
 
-    status = tk.StringVar(value='點按鈕 → Windows Terminal 開新分頁跑；在分頁裡 Ctrl+C 停掉')
+    status = tk.StringVar(value='全部在同一個終端機（tmux）：下面那排點分頁切換；一直跑的再按一次 = 重開')
 
     def btn(parent, text, key, row, col, argf=None, span=1):
         def go():
             a = argf() if argf else []
-            open_tab(key, *a)
-            status.set(f'已開：{text}  {" ".join(a)}')
+            where = run_in_terminal(key, *a)
+            status.set(f'{text}  {" ".join(a)}  {where}')
         ttk.Button(parent, text=text, command=go, width=18).grid(row=row, column=col, columnspan=span, **pad)
 
     def group(title, row):

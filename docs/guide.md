@@ -53,10 +53,10 @@
 
 ### 開工（3 分鐘）
 
-> **懶人版：r005 控制台**（12/21 加的）：桌面雙擊「r005 控制台」→ 一個有按鈕的小視窗，按「清理」「Gazebo + MoveIt + RViz」「辨識」「手臂走過去」「收工同步」…，每個按鈕在 Windows Terminal 開一個新分頁跑。第一次設定：
+> **懶人版：r005 控制台**（12/21 加的）：桌面雙擊「r005 控制台」→ 一個有按鈕的小視窗，按「清理」「Gazebo + MoveIt + RViz」「辨識」「手臂走過去」「收工同步」…，全部在**同一個終端機**（tmux）裡跑：一直跑的（Gazebo、鏡頭、辨識）各佔一個小分頁，再按一次 = 停掉重開；跑一下就結束的（放方塊、走過去、build、同步）都打進「工作」分頁。下面那排是分頁名稱，滑鼠點就能切換。第一次設定：
 > ```bash
 > cd ~/bot && git pull
-> sudo apt install -y python3-tk fonts-noto-cjk
+> sudo apt install -y python3-tk fonts-noto-cjk tmux
 > python3 ~/bot/tools/launcher.py --install      # 在桌面建捷徑，印 OK 就好
 > ```
 > 新增按鈕：改 `tools/launcher.py` 的 `command_for()` 和 `gui()`。
