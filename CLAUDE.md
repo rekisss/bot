@@ -73,7 +73,7 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 - **DDS：WSL 是 mirrored，所有終端機要 `export RMW_IMPLEMENTATION=rmw_fastrtps_cpp`**（並 unset `CYCLONEDDS_URI` 等）；CycloneDDS 在 mirrored 下大訊息（影像、點雲）過不去
 - 下一步：12 物體辨識
 - 之後：13 夾力控制、14 觸覺夾爪實機 + AI。實體手臂還沒開始
-- 延伸 16 末端鏡頭（2026-12-21 A 過關）：ESP32-S3 CAM（OV3660）→ `esp32_cam.py` → `/camera/image/compressed`，**平常的 CycloneDDS 就收得到（12.7 Hz）**，`fastdds.sh` 不用。ESP32 的 IP 不固定（`.116`、`.114`），每次先查。**12/21 凌晨：WSL 已改回 mirrored**（示教器要），但 mirrored 下影像過不了 DDS（hz 沒數字、示教器相機 fps 0），A 調 DDS／B NAT+修示教器連線／C 影像走 TCP 待選（步驟 16 第 6-0-1 節）。示教器重燒過韌體、橋接改收 `/camera/image/compressed`、觸控 12/21 修好（線沒接觸到＋排針順序）
+- 延伸 16 末端鏡頭（2026-12-21 A 過關）：ESP32-S3 CAM（OV3660）→ `esp32_cam.py` → `/camera/image/compressed`，ESP32 的 IP 不固定（`.116`、`.114`），每次先查。**WSL 是 mirrored（示教器要）+ Fast DDS（`.bashrc`）**：鏡頭 `hz` 13.8 Hz、示教器相機頁 5 fps（12/21 晚上確認）。示教器重燒過韌體、橋接改收 `/camera/image/compressed`、觸控 12/21 修好（線沒接觸到＋排針順序）
 
 ## 已知的坑（回答前先想一下是不是同一個）
 

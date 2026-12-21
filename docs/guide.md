@@ -16,7 +16,7 @@
 | --- | --- |
 | 已完成 | 環境、ROS 2、URDF/Gazebo、感測器、教材手臂（ros2_control、IK、MoveIt、Pick & Place 誤差約 1 cm）、r005 雙臂在 Gazebo 跳舞、兩桿 IK 選解動畫、**r005 接 MoveIt（Python 下座標 ✅ 12/07、夾爪朝下 ✅ 12/21）**、**深度相機避障 OctoMap ✅ 12/21**、示教器自動連線（mirrored 下 ✅） |
 | **剛過關** | **[11 深度相機避障](steps/11-octomap.md) ✅ 12/21**：固定深度相機 → 點雲 → OctoMap，中間放柱子，MoveIt 自己繞過去。順便解開 mirrored 下大訊息過不了 DDS 的問題：**改用 Fast DDS** |
-| **下一步** | **[12｜物體辨識](steps/12-object-detection.md)**；另外：把 Fast DDS 寫進 `~/.bashrc`、確認示教器相機頁在 Fast DDS 下有畫面 |
+| **下一步** | **[12｜物體辨識](steps/12-object-detection.md)** |
 | 之後 | 12 物體辨識 → 13 夾力控制（模擬）→ 14 觸覺夾爪實機 + AI |
 | 實體 | 手臂還沒開始；STM32 控舵機、PWM、計時器中斷已過（12/17～18）；**末端鏡頭 ESP32-S3 CAM 接上 ROS ✅（[16](steps/16-esp32-camera.md)，NAT 下 12.7 Hz）**；網路取捨 12/21 晚上解開：**留在 mirrored + 改用 Fast DDS**，大訊息就過得去（[16 第 6-0-1 節](steps/16-esp32-camera.md#6-0-1-改回-mirrored-之後1221-凌晨)）；示教器觸控 ✅ 12/21 修好 |
 
@@ -42,7 +42,7 @@
 | 12 | [物體辨識](steps/12-object-detection.md) | 鏡頭找到物體 → 算出 3D 座標 → 手臂走到正上方 | ⬜ |
 | 13 | [夾力控制（模擬）](steps/13-grip-force.md) | 夾力穩在設定值，加雜訊也不抖 | ⬜ |
 | 14 | [觸覺夾爪實機 + AI](steps/14-tactile-learning.md) | 有觸覺 vs 無觸覺的成功率對照 | ⬜ |
-| 15 | [示教器（延伸）](steps/15-teach-pendant.md) | 小螢幕顯示 3D 手臂，FK 驗證 0.00 mm；從螢幕叫 MoveIt 規劃 → 執行 | 🟡 顯示、MoveIt 規劃執行、自動連線完成（12/07）；12/21 重燒韌體、橋接改收壓縮影像；觸控 ✅（接線問題）、相機頁受 DDS 問題影響；點動／急停待做 |
+| 15 | [示教器（延伸）](steps/15-teach-pendant.md) | 小螢幕顯示 3D 手臂，FK 驗證 0.00 mm；從螢幕叫 MoveIt 規劃 → 執行 | 🟡 顯示、MoveIt 規劃執行、自動連線完成（12/07）；12/21 重燒韌體、橋接改收壓縮影像；觸控 ✅（接線問題）、相機頁 ✅ 5 fps（Fast DDS）；點動／急停待做 |
 | 16 | [末端鏡頭 ESP32-S3 CAM（延伸）](steps/16-esp32-camera.md) | 鏡頭 Wi-Fi 串流 → ROS topic，另一個程式收得到；Gazebo 裝分身鏡頭 | 🟡 A ✅（12/21，NAT 下 12.7 Hz）；mirrored 下影像過不了 DDS（待選方向）；B 分身 ⬜ |
 
 **時間預估**（每週 6–10 小時）：10 約 1–2 週、11 約 1 週、12 約 2 週、13 約 1–2 週、14 約 6 週。

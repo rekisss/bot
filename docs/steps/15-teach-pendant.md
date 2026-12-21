@@ -209,14 +209,14 @@ ESP32 從收到的封包記住橋接程式的 IP 和 port，指令就回傳到�
 | 12/21 | 燒錄時 `Could not open COM8, the port is busy or doesn't exist` | COM8 是鏡頭板的；或序列埠監控視窗佔住 | 關序列埠視窗、只插示教器、看連接埠選單哪個 COM 出現 |
 | 12/21 | 有介面但「等待電腦來找...」 | WSL 是 **NAT**（`hostname -I` 是 172.x），ESP32 的廣播進不來 | `.wslconfig` 改回 mirrored（見第 5 節前提）→ `wsl --shutdown` → `hostname -I` 變 192.168.1.x |
 | 12/21 | 改完 mirrored 還是等不到資料 | 橋接程式一啟動就當掉：`AttributeError: 'PendantBridge' object has no attribute 'send_image'` | 新貼的 `send_image` 縮排錯（跑出 class 外）→ `def` 前面剛好 4 格、跟 `def on_image` 對齊；先手動 `cd ~/pendant && python3 pendant_bridge.py` 看錯誤 |
-| 12/21 | 相機頁只出現一張靜止畫面、fps 0 | mirrored 模式下 DDS 傳不過影像這種大訊息（只偶爾擠過一張） | **未解**，見步驟 16 第 6-0 節的三個方向 |
+| 12/21 | 相機頁只出現一張靜止畫面、fps 0 | mirrored 模式下 CycloneDDS 傳不過影像這種大訊息（只偶爾擠過一張） | ✅ 12/21 晚上：所有程式改 Fast DDS（`~/.bashrc` 加 `export RMW_IMPLEMENTATION=rmw_fastrtps_cpp`）→ 相機頁 5 fps |
 | 12/21 | 觸控沒反應，`touch_test` 讀到 x、y、z1 全是 0；手碰到背面接腳數字會跳 | 觸控線沒接觸到（腳懸空）＋排針上 T_CS 在 T_DIN 前面，照位置接會接錯 | 照第 3 節「排針順序」表重接，觸控 4 條換新杜邦線並拉一下確認卡緊 → ✅ 有反應。中途螢幕忽白忽好也是同一種接觸不良 |
 ---
 
 ## 10. 下一步
 
 1. 螢幕 VCC 改接 5V
-2. 相機頁：橋接已改收 ESP32-CAM 的 `/camera/image/compressed`（12/21），但 mirrored 下 DDS 傳不過影像（fps 0），要先解決步驟 16 第 6-0 節的網路取捨
+2. ✅ 相機頁：橋接收 ESP32-CAM 的 `/camera/image/compressed`，Fast DDS 下 5 fps（12/21）。想更順可以把橋接的 `CAM_W/CAM_H` 或 JPEG 品質調低
 2-1. 觸控修好（12/21 重新接線後沒反應）
 3. ✅ 示教器 → MoveIt 規劃／執行（12/07）
 4. 接上 EC11 旋鈕：轉旋鈕移動目標點、縮放 3D 畫面

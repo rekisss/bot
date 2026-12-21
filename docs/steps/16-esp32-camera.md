@@ -377,7 +377,9 @@ printf '[wsl2]\nnetworkingMode=mirrored\n' > /mnt/c/Users/User/.wslconfig && cat
 | C. 影像不走 DDS | 鏡頭 node 用 TCP 直接把 JPEG 給橋接程式 | 示教器一定看得到，但 YOLO 之後還是要 DDS 拿影像 |
 
 **12/21 晚上的結論：選 A 的變形 —— 留在 mirrored，改用 Fast DDS。** 做步驟 11 時點雲（約 1 MB）也遇到同一個問題，換 Fast DDS 後 `/camera/points` 有數字（約 2 Hz）。Fast DDS 在同一台電腦上走共享記憶體，不經過 mirrored 的網路。12/20 凌晨 `/big` 在 Fast DDS 下收得到，其實就是答案，只是那晚太亂沒認出來。
-鏡頭影像和示教器相機頁還沒在 Fast DDS 下重測（所有程式含 `pendant_bridge` 都要同一套 RMW）→ 見第 11 節下一步。
+**✅ 12/21 21:43 重測通過**：Fast DDS 寫進 `~/.bashrc`、`wsl --shutdown` 重開之後，`esp32_cam` → `ros2 topic hz /camera/image/compressed` **13.8 Hz**（比 NAT + CycloneDDS 的 12.7 Hz 還快），示教器相機頁有畫面、**5 fps**。**網路取捨結案：mirrored + Fast DDS，鏡頭和示教器都能用。**
+
+> 注意：所有程式要同一套 RMW。`.bashrc` 改完，舊的終端機和 VS Code 不會自己更新 → 全部關掉重開，`echo $RMW_IMPLEMENTATION` 確認是 `rmw_fastrtps_cpp`。混用時 RViz 會一直閃然後閃退。
 
 以下 6-1 ～ 6-5 是 12/20 凌晨的測試紀錄，留著當教訓。
 
@@ -604,7 +606,7 @@ Gazebo 是模擬世界，實體鏡頭的畫面放不進去；做法是在 Gazebo
 
 1. ✅ 確認哪個設定讓影像通的（12/21：平常的 CycloneDDS，見 6-0）
 2. ✅ 測示教器（12/21）：NAT 連不上、mirrored 連得上；mirrored 下影像過不了 DDS → 12/21 晚上確定改用 **Fast DDS**（6-0-1）
-2-1. 用 Fast DDS 重測：`esp32_cam` → `hz` 有數字、示教器相機頁 fps 不是 0
+2-1. ✅ 用 Fast DDS 重測（12/21）：`hz` 13.8 Hz、示教器相機頁 5 fps
 3. （之後）固定 IP（3-8 節），12/21 先不做
 4. 控制台改 VGA + Quality 10，`hz` 確認還有 10 Hz 以上
 5. 示教器相機頁改訂閱 `/camera/image/compressed`（`pendant_bridge.py` 本來就要轉 JPEG 給 ESP32，改完反而省一次解壓再壓縮），注意示教器用 CycloneDDS，跟鏡頭的 DDS 要一致
