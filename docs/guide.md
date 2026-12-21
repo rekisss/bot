@@ -53,6 +53,14 @@
 
 ### 開工（3 分鐘）
 
+> **懶人版：r005 控制台**（12/21 加的）：桌面雙擊「r005 控制台」→ 一個有按鈕的小視窗，按「清理」「Gazebo + MoveIt + RViz」「辨識」「手臂走過去」「收工同步」…，每個按鈕在 Windows Terminal 開一個新分頁跑。第一次設定：
+> ```bash
+> cd ~/bot && git pull
+> sudo apt install -y python3-tk
+> python3 ~/bot/tools/launcher.py --install      # 在桌面建捷徑，印 OK 就好
+> ```
+> 新增按鈕：改 `tools/launcher.py` 的 `command_for()` 和 `gui()`。
+
 0. 很久沒碰的話：先看那一步最上面的「💡 白話版」，不懂的詞點進從零看懂
 1. 開「Ubuntu 24.04 LTS」（不是沒寫版本的 Ubuntu）
 2. 打開這份手冊，看第 1 節「下一步」，點進那份步驟

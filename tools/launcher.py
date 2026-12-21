@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""r005 控制台：點按鈕就開 Gazebo / RViz / 鏡頭 / 辨識 …
+
+每個按鈕會在 Windows Terminal 開一個新分頁跑那個指令（看得到輸出，Ctrl+C 停掉）。
+
+第一次（在 Ubuntu 終端機）：
+    sudo apt install -y python3-tk
+    python3 ~/bot/tools/launcher.py --install     # 在 Windows 桌面建「r005 控制台」捷徑
+之後：雙擊桌面捷徑，或 python3 ~/bot/tools/launcher.py
+
+說明：docs/guide.md 第 3 節
+"""
+import base64
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.abspath(__file__)
+DISTRO = os.environ.get('WSL_DISTRO_NAME', 'Ubuntu-24.04')
+WS = 'conda deactivate 2>/dev/null; cd ~/ros2_ws && source install/setup.bash && '
+
+BOX_SDF = ('<sdf version="1.9"><model name="{n}"><static>true</static><link name="l">'
+           '<collision name="c"><geometry><box><size>0.04 0.04 0.04</size></box></geometry></collision>'
+           '<visual name="v"><geometry><box><size>0.04 0.04 0.04</size></box></geometry>'
+           '<material><ambient>1 0 0 1</ambient><diffuse>1 0 0 1</diffuse></material></visual>'
+           '</link></model></sdf>')
+
+
+def find_cam_ip():
+    """從 ARP 表找 ESP32 鏡頭（MAC e0:72:a1:...）"""
+    try:
+        out = subprocess.run(['ip', 'neigh'], capture_output=True, text=True).stdout
+    except FileNotFoundError:
+        return None
+    for line in out.splitlines():
+        if 'e0:72:a1' in line.lower():
+            return line.split()[0]
+    return None
+
+
+# ---------------------------------------------------------------------------
+# 每個按鈕真正要跑的指令（在新分頁裡用 bash -i 跑，會讀 ~/.bashrc：Fast DDS、rb ...）
+# ---------------------------------------------------------------------------
+def command_for(key, args):
+    if key == 'clean':
+        return ('~/clean.sh 2>/dev/null; pkill -9 -f "gz sim"; pkill -9 -f _ros2_daemon; '
+                'echo; echo "✔ 清乾淨了（RMW = $RMW_IMPLEMENTATION）"')
+    if key == 'start_all':
+        return WS + 'ros2 launch r005_moveit_config start_all.launch.py'
+    if key == 'cam':
+        ip = args[0] if args else find_cam_ip()
+        if not ip:
+            return ('echo "找不到鏡頭的 IP：鏡頭有插電嗎？" && '
+                    'echo "→ 用 Arduino 序列埠（COM8、115200）看 IP，填到控制台的 IP 欄再按一次"')
+        return WS + f'echo "鏡頭 IP：{ip}" && ros2 run r005_apps esp32_cam --ros-args -p url:=http://{ip}:81/stream'
+    if key == 'view_sim':
+        return WS + 'ros2 run rqt_image_view rqt_image_view /camera/image'
+    if key == 'view_cam':
+        return WS + 'ros2 run rqt_image_view rqt_image_view /camera/image/compressed'
+    if key == 'hz':
+        topic = args[0] if args else '/camera/image'
+        return WS + f'ros2 topic hz {topic}'
+    if key == 'box':
+        x, y = (args + ['0.1', '0.25'])[:2]
+        name = f'red_{int(time.time()) % 100000}'
+        sdf = BOX_SDF.format(n=name)
+        return WS + (f"ros2 run ros_gz_sim create -name {name} -x {x} -y {y} -z 0.02 -string '{sdf}' "
+                     f"&& echo '✔ 放好紅方塊 {name} 在 ({x}, {y})'")
+    if key == 'locate':
+        return WS + 'ros2 run r005_apps locate_object --ros-args -p use_sim_time:=true'
+    if key == 'goto':
+        return WS + 'ros2 launch r005_apps goto_target.launch.py 2>&1 | grep -i -E "contact|①|②|③|④"'
+    if key == 'build':
+        return 'conda deactivate 2>/dev/null; cd ~/ros2_ws && colcon build --symlink-install && echo "✔ build 完成"'
+    if key == 'sync':
+        msg = ' '.join(args) or '同步程式'
+        return f'~/bot/tools/sync.sh "{msg}"'
+    if key == 'shell':
+        return WS + 'echo "ROS 已 source，RMW = $RMW_IMPLEMENTATION"'
+    return f'echo "不認得的按鈕：{key}"'
+
+
+TITLES = {
+    'clean': '清理', 'start_all': 'Gazebo+MoveIt', 'cam': 'ESP32 鏡頭', 'view_sim': '模擬相機畫面',
+    'view_cam': 'ESP32 畫面', 'hz': 'hz', 'box': '放紅方塊', 'locate': '辨識', 'goto': '走過去',
+    'build': 'build', 'sync': '收工同步', 'shell': '終端機',
+}
+
+
+def run_mode(key, args):
+    """新分頁裡實際執行；跑完不關，方便看輸出"""
+    cmd = command_for(key, args)
+    print(f'▶ {TITLES.get(key, key)}\n$ {cmd}\n', flush=True)
+    subprocess.call(['bash', '-ic', cmd])
+    os.execvp('bash', ['bash', '-i'])          # 留一個可以打字的 shell
+
+
+# ---------------------------------------------------------------------------
+# 開新分頁
+# ---------------------------------------------------------------------------
+def open_tab(key, *args):
+    inner = ['wsl.exe', '-d', DISTRO, '--', 'python3', HERE, '--run', key, *args]
+    title = TITLES.get(key, key)
+    if shutil.which('wt.exe'):
+        subprocess.Popen(['wt.exe', '-w', '0', 'new-tab', '--title', title, *inner])
+    else:                                          # 沒有 Windows Terminal：開一般主控台視窗
+        subprocess.Popen(['cmd.exe', '/c', 'start', title, *inner])
+
+
+# ---------------------------------------------------------------------------
+# 桌面捷徑
+# ---------------------------------------------------------------------------
+def install_shortcut():
+    ps = (
+        "$d=[Environment]::GetFolderPath('Desktop');"
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($d+'\\r005 控制台.lnk');"
+        "$s.TargetPath=$env:WINDIR+'\\System32\\wsl.exe';"
+        f"$s.Arguments='-d {DISTRO} -- python3 {HERE}';"
+        "$s.WindowStyle=7;"
+        "$s.Description='r005 控制台';"
+        "$s.Save();"
+        "Write-Output ('OK: '+$d+'\\r005 控制台.lnk')"
+    )
+    enc = base64.b64encode(ps.encode('utf-16-le')).decode()
+    r = subprocess.run(['powershell.exe', '-NoProfile', '-EncodedCommand', enc],
+                       capture_output=True, text=True)
+    print(r.stdout.strip() or r.stderr.strip())
+
+
+# ---------------------------------------------------------------------------
+# 視窗
+# ---------------------------------------------------------------------------
+def gui():
+    import tkinter as tk
+    from tkinter import ttk
+
+    root = tk.Tk()
+    root.title('r005 控制台')
+    root.resizable(False, False)
+    pad = dict(padx=6, pady=4, sticky='ew')
+
+    status = tk.StringVar(value='點按鈕 → Windows Terminal 開新分頁跑；在分頁裡 Ctrl+C 停掉')
+
+    def btn(parent, text, key, row, col, argf=None, span=1):
+        def go():
+            a = argf() if argf else []
+            open_tab(key, *a)
+            status.set(f'已開：{text}  {" ".join(a)}')
+        ttk.Button(parent, text=text, command=go, width=18).grid(row=row, column=col, columnspan=span, **pad)
+
+    def group(title, row):
+        f = ttk.LabelFrame(root, text=title)
+        f.grid(row=row, column=0, padx=8, pady=6, sticky='ew')
+        return f
+
+    f = group('① 開工', 0)
+    btn(f, '清理殘留程式', 'clean', 0, 0)
+    btn(f, 'Gazebo + MoveIt + RViz', 'start_all', 0, 1)
+    ttk.Label(f, text='start_all 會一起開示教器橋接；開之前先按「清理」').grid(row=1, column=0, columnspan=2, padx=6, sticky='w')
+
+    f = group('② 模擬相機（步驟 11、12）', 1)
+    btn(f, '看模擬相機畫面', 'view_sim', 0, 0)
+    btn(f, '點雲 hz', 'hz', 0, 1, lambda: ['/camera/points'])
+    ttk.Label(f, text='紅方塊 x').grid(row=1, column=0, sticky='w', padx=6)
+    bx = ttk.Entry(f, width=8); bx.insert(0, '0.1'); bx.grid(row=1, column=0, sticky='e', padx=6)
+    ttk.Label(f, text='y').grid(row=1, column=1, sticky='w', padx=6)
+    by = ttk.Entry(f, width=8); by.insert(0, '0.25'); by.grid(row=1, column=1, sticky='e', padx=6)
+    btn(f, '放紅方塊', 'box', 2, 0, lambda: [bx.get().strip(), by.get().strip()])
+    btn(f, '辨識（locate_object）', 'locate', 2, 1)
+    btn(f, '手臂走過去（goto_target）', 'goto', 3, 0, span=2)
+    ttk.Label(f, text='相機只看得到 x < 0.17；手臂擋住方塊時辨識不會印').grid(row=4, column=0, columnspan=2, padx=6, sticky='w')
+
+    f = group('③ ESP32 鏡頭（步驟 16）', 2)
+    ttk.Label(f, text='IP（空白 = 自動找）').grid(row=0, column=0, sticky='w', padx=6)
+    ip = ttk.Entry(f, width=16); ip.grid(row=0, column=1, sticky='ew', padx=6)
+    btn(f, '開鏡頭 node', 'cam', 1, 0, lambda: [ip.get().strip()] if ip.get().strip() else [])
+    btn(f, '看鏡頭畫面', 'view_cam', 1, 1)
+    btn(f, '鏡頭 hz', 'hz', 2, 0, lambda: ['/camera/image/compressed'])
+
+    f = group('④ 其他', 3)
+    btn(f, 'build（rb）', 'build', 0, 0)
+    btn(f, '空白終端機', 'shell', 0, 1)
+    ttk.Label(f, text='收工說明').grid(row=1, column=0, sticky='w', padx=6)
+    msg = ttk.Entry(f, width=22); msg.insert(0, '今天做了什麼'); msg.grid(row=1, column=1, sticky='ew', padx=6)
+    btn(f, '收工同步（sync.sh）', 'sync', 2, 0, lambda: msg.get().split(), span=2)
+
+    ttk.Label(root, textvariable=status, foreground='#555').grid(row=4, column=0, padx=8, pady=(0, 8), sticky='w')
+    root.mainloop()
+
+
+if __name__ == '__main__':
+    if len(sys.argv) >= 3 and sys.argv[1] == '--run':
+        run_mode(sys.argv[2], sys.argv[3:])
+    elif len(sys.argv) >= 2 and sys.argv[1] == '--install':
+        install_shortcut()
+    elif len(sys.argv) >= 2 and sys.argv[1] == '--print':     # 測試用：印出某個按鈕的指令
+        print(command_for(sys.argv[2], sys.argv[3:]))
+    else:
+        gui()
