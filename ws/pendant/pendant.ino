@@ -1,6 +1,8 @@
 // =====================================================================
 //  機械手臂示教器 v7  —  ESP32-S3 (N16R8) + 4 吋 ST7796 觸控螢幕
-//  分頁：3D / 相機 / 儀表 / 任務 / 示教 / 辨識
+//  分頁：3D / 相機 / 儀表 / 任務 / 示教 / 辨識 / 控制
+//
+//  v7.2（12/26 晚）：新增「控制」頁 = 電腦上「r005 控制台」的按鈕（控制台視窗要開著）
 //
 //  v7（12/22）：作者覺得只有 3D、相機常用 → 關節／末端／系統合併成「儀表」一頁；
 //      新增 任務（快捷鍵）、示教（記錄＋重播）、辨識（步驟 12）三頁，一頁一頁做（還沒做的先顯示說明）。
@@ -84,9 +86,10 @@ WiFiClient bulk;
 
 // ===== 版面 =====
 const int SIDE_W = 80, VIEW_W = 400, VIEW_H = 320;
-enum { PG_3D, PG_CAM, PG_DASH, PG_TASK, PG_TEACH, PG_DETECT, PAGES,
+enum { PG_3D, PG_CAM, PG_DASH, PG_TASK, PG_TEACH, PG_DETECT, PG_CTRL, PAGES,
        PG_MOVE, PG_JOINT, PG_TOOL, PG_SYS };   // PAGES 後面的是舊頁面：程式還在，但左邊欄不顯示
-const char* pageName[PAGES] = {"3D", "相機", "儀表", "任務", "示教", "辨識"};
+const char* pageName[PAGES] = {"3D", "相機", "儀表", "任務", "示教", "辨識", "控制"};
+const char* FW_VERSION = "v7.2";           // 顯示在儀表頁標題，看得出有沒有燒到新版
 int page = PG_DASH;                        // 開機先看儀表（連線狀態一眼就知道）
 bool dirty = true;
 
@@ -157,6 +160,7 @@ const int DET_MAX = 8;                     // 12/26 晚：可以同時看到好�
 int   detN = 0;                            // 現在看到幾個
 float detXYZ[DET_MAX][3];                  // 每個物體頂面位置（base_link，mm）
 int   detBox[DET_MAX][4];                  // 每個物體在影像上的框（u v w h，像素）
+int   detWhy = 1;                          // 沒看到的原因：1 = 辨識程式沒送資料、2 = 畫面上沒有紅色
 int   detSel = -1;                         // 選了第幾個（-1 = 還沒選）
 float selXY[2] = {0, 0};                   // 選的那個的 x, y（mm）：下一筆資料進來時用它重新對上
 bool  detOk = false;                       // 有沒有選到、而且還看得到
@@ -578,7 +582,7 @@ String planText() {
       if (c == -12)  return "目標會碰撞";
       if (c == -6)   return "規劃逾時";
       if (c == -100) return "手臂動過了，請重新規劃";
-      if (c == -200) return "沒看到物體（x<0.17、別被手臂擋）";
+      if (c == -200) return "沒看到物體（被手臂擋住？）";
       return String("規劃失敗 ") + String(c);
     }
     case PS_EXEC:      return "執行中...";
@@ -827,7 +831,7 @@ void dot(int x, int y, bool ok) { view.fillCircle(x, y, 5, ok ? TFT_GREEN : TFT_
 
 void drawDashPage() {
   view.fillScreen(TFT_BLACK);
-  title(selJoint >= 0 ? "儀表（再點一次取消選取）" : "儀表");
+  title((String("儀表 ") + FW_VERSION + (selJoint >= 0 ? "（再點一次取消選取）" : "")).c_str());
   view.setFont(&fonts::Font0);
   view.setTextSize(2);
   const int bx = 140, bw = 250;
@@ -948,9 +952,8 @@ void drawDetectPage() {
     view.drawString("選一個", x, 80);
   } else {
     view.setTextColor(TFT_DARKGREY);
-    view.drawString("相機看", x, 60);
-    view.drawString("不到紅", x, 80);
-    view.drawString("色方塊", x, 100);
+    const char* why[2][3] = {{"辨識程", "式還沒", "開好"}, {"畫面上", "沒有紅", "色方塊"}};
+    for (int k = 0; k < 3; k++) view.drawString(why[detWhy == 2 ? 1 : 0][k], x, 60 + k * 20);
   }
   drawButton(0,   DET_ROW, 133, DET_BH, "停止", TFT_RED);
   drawButton(133, DET_ROW, 134, DET_BH, "走過去", detOk ? 0x02B5 : 0x2104, detOk ? TFT_WHITE : 0x528A);
@@ -994,6 +997,70 @@ void detectTouch(int x, int y) {                           // x 已經扣掉左�
   dirty = true;
 }
 
+// =====================================================================
+//  分頁：控制（12/26）—— 電腦「r005 控制台」的按鈕搬過來
+//  示教器只送按鈕名稱，真正的指令在電腦的 tools/launcher.py（PENDANT_ACTIONS）
+//  控制台視窗要開著才有用；Gazebo 還沒開也能按（所以可以從這裡開機）
+// =====================================================================
+IPAddress hubIP;                           // 控制台的位址（它每秒廣播一次「U」）
+uint16_t  hubPort = 0;
+uint32_t  hubT = 0;                        // 上次收到控制台的時間
+bool      hubSim = false;                  // Gazebo + MoveIt 有沒有在跑
+char      hubMsg[96] = "";                 // 控制台回的話
+uint32_t  cleanT = 0;                      // 「清理」要按兩次，記第一次的時間
+
+struct CtrlBtn { const char* label; const char* action; uint16_t color; };
+const CtrlBtn CTRL[12] = {
+  {"開 Gazebo", "start_all", 0x0480}, {"清理(關全部)", "clean",     0x8000}, {"停止手臂", "",           0xF800},
+  {"放 1 個",   "box1",      0x02B5}, {"放 3 個",      "box3",      0x02B5}, {"再多 1 個", "boxadd",   0x02B5},
+  {"清掉方塊",  "box0",      0x2104}, {"夾爪打開",     "grip_open", 0x01CF}, {"夾爪合起", "grip_close", 0x01CF},
+  {"開辨識",    "locate",    0x2104}, {"電腦看手腕",   "view_wrist",0x2104}, {"電腦看辨識", "view_det", 0x2104},
+};
+const int CTRL_Y = 30, CTRL_H = 62, CTRL_W = 133;
+
+bool hubOnline() { return hubPort && millis() - hubT < 5000; }
+
+void handleHub(char* buf) {                                // U,模擬有沒有在跑(0/1),文字（沒有新的話就是空的）
+  hubT = millis();
+  hubSim = buf[2] == '1';
+  char* msg = strchr(buf + 2, ',');
+  if (msg && msg[1]) { strncpy(hubMsg, msg + 1, sizeof(hubMsg) - 1); hubMsg[sizeof(hubMsg) - 1] = 0; }
+  if (page == PG_CTRL) dirty = true;
+}
+
+void drawCtrlPage() {
+  view.fillScreen(TFT_BLACK);
+  bool on = hubOnline(), arm = millis() - cleanT < 3000 && cleanT;
+  for (int i = 0; i < 12; i++) {
+    bool stop = i == 2;                                    // 停止手臂走橋接，不用控制台
+    const char* label = (i == 1 && arm) ? "再按一次" : CTRL[i].label;
+    drawButton((i % 3) * CTRL_W, CTRL_Y + (i / 3) * CTRL_H, CTRL_W, CTRL_H - 4, label,
+               (on || stop) ? CTRL[i].color : 0x2104, (on || stop) ? TFT_WHITE : 0x528A);
+  }
+  view.setFont(&fonts::efontTW_16);
+  view.setTextDatum(top_left);
+  view.setTextColor(on ? TFT_YELLOW : TFT_RED);
+  view.drawString(on ? hubMsg : "請在電腦開「r005 控制台」", 8, 290);
+  title(!on ? "控制  控制台沒開" : hubSim ? "控制  模擬在跑" : "控制  模擬沒開");
+}
+
+void ctrlTouch(int x, int y) {
+  int row = (y - CTRL_Y) / CTRL_H, i = row * 3 + constrain(x / CTRL_W, 0, 2);
+  if (y < CTRL_Y || row > 3) return;
+  dirty = true;
+  if (i == 2) { sendCmd("C"); planState = PS_IDLE; playN = 0; nG = 0; nPath = 0; return; }
+  if (!hubOnline()) return;
+  if (i == 1 && !(cleanT && millis() - cleanT < 3000)) { cleanT = millis(); return; }   // 清理會關掉全部：3 秒內按第二次才算
+  cleanT = 0;
+  char b[40];
+  snprintf(b, sizeof(b), "B,%lu,%s", (unsigned long)millis(), CTRL[i].action);
+  for (int k = 0; k < 3; k++) {                            // UDP 會掉 → 送三次，電腦看編號只做一次
+    udp.beginPacket(hubIP, hubPort); udp.print(b); udp.endPacket();
+    delay(5);
+  }
+  snprintf(hubMsg, sizeof(hubMsg), "送出：%s", CTRL[i].label);
+}
+
 void sendPage() {                                          // 告訴電腦我在哪一頁（辨識頁才送畫框影像）
   sendCmd(page == PG_DETECT ? "A,detect" : "A,other");
 }
@@ -1006,6 +1073,7 @@ void render() {
     case PG_TASK:  drawTaskPage();  break;
     case PG_TEACH: drawTeachPage(); break;
     case PG_DETECT:drawDetectPage(); break;
+    case PG_CTRL:  drawCtrlPage();   break;
     case PG_CAM:   drawCamPage();   break;
     case PG_JOINT: drawJointPage(); break;
     case PG_TOOL:  drawToolPage();  break;
@@ -1077,6 +1145,8 @@ void handlePacket(char* buf) {
     if (!detOk && detN == 1) {                             // 只有一個 → 直接選它
       detSel = 0; detOk = true; selXY[0] = detXYZ[0][0]; selXY[1] = detXYZ[0][1];
     }
+  } else if (type == 'N' && n >= 1) {                     // 辨識沒看到的原因
+    detWhy = (int)v[0];
   } else if (type == 'W') {                               // 規劃路徑；「W,0」→ 清掉
     nPath = min(n / 3, 32);
     for (int i = 0; i < nPath; i++) for (int k = 0; k < 3; k++) pathPts[i][k] = v[i * 3 + k];
@@ -1179,6 +1249,8 @@ void handleTouch() {
       else dragging = true;
     } else if (page == PG_DETECT) {
       detectTouch(x - SIDE_W, y);
+    } else if (page == PG_CTRL) {
+      ctrlTouch(x - SIDE_W, y);
     } else if (page == PG_DASH) {                     // 儀表：點關節那一列 → 選取
       int row = (y - DROW_Y) / DROW_H;
       if (y >= DROW_Y && row < nJ && row < 6) { selJoint = (selJoint == row) ? -1 : row; dirty = true; }
@@ -1233,11 +1305,17 @@ void loop() {
   // 1. 收 UDP（把排隊中的封包一次讀完）
   static char buf[1500];
   while (udp.parsePacket() > 0) {
-    bridgeIP = udp.remoteIP();                         // 記住橋接程式的位址，指令要回傳給它
-    bridgePort = udp.remotePort();
+    IPAddress fromIP = udp.remoteIP();
+    uint16_t  fromPort = udp.remotePort();
     int n = udp.read(buf, sizeof(buf) - 1);
     if (n <= 0) break;
     buf[n] = 0;
+    if (buf[0] == 'U' && buf[1] == ',') {              // 控制台來的（跟橋接是兩支不同的程式，位址要分開記）
+      hubIP = fromIP; hubPort = fromPort;
+      handleHub(buf);
+      continue;
+    }
+    bridgeIP = fromIP; bridgePort = fromPort;          // 記住橋接程式的位址，指令要回傳給它
     handlePacket(buf);
   }
 

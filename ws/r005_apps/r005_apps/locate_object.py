@@ -93,8 +93,8 @@ class Locate(Node):
 
     def publish_info(self, objs):
         m = Float32MultiArray()
-        for o in objs:
-            m.data += [float(v) for v in (*o['xyz'], o['yaw'], *o['box'])]
+        # 先收集成 list 再一次放進去：m.data 是 array('f')，用 += 接 list 會 TypeError 整支當掉（12/26 踩過）
+        m.data = [float(v) for o in objs for v in (*o['xyz'], o['yaw'], *o['box'])]
         self.info_pub.publish(m)
 
     def on_image(self, msg):

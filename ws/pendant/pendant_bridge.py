@@ -905,7 +905,7 @@ class PendantBridge(Node):
             self.task('goto', self.goto_args)              # 有新鮮的位置了 → 規劃
         elif time.time() - self.goto_wait > 8.0:
             self.goto_wait = None
-            self.get_logger().warn('8 秒內沒辨識到物體：相機看得到嗎？（x < 0.17、沒被手臂擋住）')
+            self.get_logger().warn('8 秒內沒辨識到物體：相機看得到嗎？（方塊在手臂前方？沒被手臂擋住？）')
             self.set_status(S_FAIL, -200)
 
     def joint_goal(self, q):
@@ -1078,6 +1078,8 @@ class PendantBridge(Node):
         for o in objs[:8]:
             vals += [f'{v * 1000:.0f}' for v in o['xyz']] + [str(v) for v in o['box']]
         self.tx('O,' + ','.join([str(len(objs[:8]))] + vals))
+        # 沒看到時告訴示教器為什麼：1 = 辨識程式沒有送資料（還沒開好或當掉）、2 = 有在看，但畫面上沒有紅色
+        self.tx('N,' + ('0' if objs else '2' if time.time() - self.objects_t < 1.0 else '1'))
 
     def send_image(self):
         if not self.tcp:
