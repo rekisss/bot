@@ -6,11 +6,13 @@
 
 操作：手機平拿，頂端朝前，像拿電視遙控器（12/26 晚改版：先前轉手機只會原地轉，很難移到想去的地方）
   一指按住 = 移動：手機往左右轉 → 夾爪往左右；手機頂端抬高 → 往前、壓低 → 往後（像雷射筆指桌面）
-             同時手指上下滑 → 夾爪升高、降低。夾爪方向保持不變
+             同時手指上下滑 → 夾爪升高、降低。鏡頭會自動轉正朝下
   兩指按住 = 轉鏡頭：手機怎麼轉，鏡頭就在原地怎麼轉
+  會開一個對照視窗：左邊 = 手腕鏡頭＋夾爪落點，右邊 = 從上面看的地圖（上 = 前），箭頭 = 現在往哪走
   放開     = 停住。手機可以轉回順手的姿勢，再按住繼續（每次按下都會重新歸零）
 
 參數
+  --no-window  不要開對照視窗
   --here       不要先走到起始姿勢，從現在的姿勢開始
   --no-touch   沒有觸控資料時用：收到資料就一直同步（沒有致能鍵，小心）
   --arkit      ZIG SIM PRO：用 ARKit 的位置，手機真的移動多少、鏡頭就移動多少（還沒實測）
@@ -199,6 +201,14 @@ class Phone:
                         self.touch.append(p)
 
 
+def clean_axes(a, b):
+    """手很難剛好只轉一個方向：把小的那個壓掉（小於大的 40% 就當成 0），3° 以內的抖動也不算"""
+    def one(v, other):
+        m = max(0.0, abs(v) - 0.4 * abs(other) - math.radians(3))
+        return math.copysign(m, v)
+    return one(a, b), one(b, a)
+
+
 # ---------------------------------------------------------------- 遙控
 # 🧠 軸對應：手機 x 右、y 上、z 朝你（螢幕外）；相機 optical 是 x 右、y 下、z 往前看
 #    所以手機座標 → 相機座標 = 繞 x 軸轉 180°
@@ -213,6 +223,8 @@ class Teleop:
         self.going = not a.here                         # 一開始先慢慢走到 START
         self.fingers = 0
         self.msg = ''
+        self.d_f = np.zeros(3)
+        self.R_down = arm.fk(START)[1]
 
     def zero(self, ph):
         """歸零（按下的那一刻）：記住手機 q0、鏡頭姿態 g0"""
@@ -256,10 +268,13 @@ class Teleop:
         if ph.pos is not None and self.pos0 is not None:
             d = self.R0 @ PHONE_TO_CAM @ self.Rq0.T @ (ph.pos - self.pos0) * self.a.scale
         elif n == 1:
-            # 🧠 雷射筆：看手機頂端（y 軸）指的方向，左右 = 方位角、上下 = 仰角，跟歸零時比差多少
-            y0, y1 = self.Rq0[:, 1], quat_R(ph.q)[:, 1]
-            yaw = math.atan2(y0[0] * y1[1] - y0[1] * y1[0], y0[0] * y1[0] + y0[1] * y1[1])
-            pitch = math.asin(np.clip(y1[2], -1, 1)) - math.asin(np.clip(y0[2], -1, 1))
+            rv = rot_vec(self.R0.T @ self.R_down)       # 鏡頭轉正（朝下、畫面上 = 前），不然轉過鏡頭後左右前後會對不上
+            # 🧠 不管手機平拿還是直拿：左右 = 繞「垂直地面的軸」轉多少，前後 = 繞「手機的橫軸」抬多少
+            #    （前一版看手機頂端指哪，直拿時頂端朝天、左右就分不出來 → 往左變成往前後）
+            w = rot_vec(quat_R(ph.q) @ self.Rq0.T)
+            side = self.Rq0[:, 0] * [1, 1, 0]
+            side = side / max(np.linalg.norm(side), 1e-6)
+            yaw, pitch = clean_axes(w[2], float(w @ side))
             sign = -1 if self.a.invert else 1
             d = np.array([pitch, sign * yaw, 0]) * GAIN * self.a.scale     # 手臂前方 = +x、左邊 = +y
             if ph.touch and self.t0:
@@ -296,8 +311,139 @@ class Teleop:
         return new
 
 
+# ---------------------------------------------------------------- 對照視窗
+class Window:
+    """左：手腕鏡頭（黃十字 = 夾爪正下方會碰到桌面的地方）；右：從上往下看的地圖（上 = 手臂前方）"""
+    W, H = 480, 360
+    M = 700                                             # 地圖 1 公尺幾個像素
+
+    def __init__(self, arm):
+        import cv2
+        self.cv2, self.arm = cv2, arm
+        try:
+            from PIL import Image, ImageDraw, ImageFont
+            self.pil = Image, ImageDraw
+            self.font = {n: ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', n) for n in (18, 30)}
+        except (ImportError, OSError):
+            self.pil = None                             # 沒有 PIL 或中文字型 → 用英文
+        self.zone = self.reachable()
+        self.base, self.label, self.words_img = None, None, (None, None)
+
+    def reachable(self):
+        """鏡頭朝下、起始高度時走得到的格子（只算一次）"""
+        p0, R0, _ = self.arm.fk(START)
+        off = self.arm.fk(START, self.arm.tool_chain)[0] - p0
+        ok = []
+        for x in np.arange(0.08, 0.48, 0.02):
+            for y in np.arange(-0.34, 0.341, 0.02):
+                goal = np.array([x, y, p0[2]])
+                seed = START.copy()
+                seed[0] = math.atan2(y, x)
+                seed[5] = seed[0]
+                p, R, _ = self.arm.fk(self.arm.solve(seed, goal, R0))
+                if np.linalg.norm(p - goal) < 0.005 and np.linalg.norm(rot_vec(R0 @ R.T)) < 0.05:
+                    ok.append((x + off[0], y + off[1]))
+        return ok
+
+    def xy(self, x, y):                                 # 桌面座標 → 地圖像素（上 = +x、左 = +y）
+        return int(self.W + self.W / 2 - y * self.M), int(self.H - 25 - x * self.M)
+
+    def static(self):
+        """不會變的部分（地圖底、方向文字）只畫一次：中文字畫很慢，每張都畫會拖到控制"""
+        cv2, W, H = self.cv2, self.W, self.H
+        img = np.full((H + 60, W * 2, 3), 30, np.uint8)
+        for x, y in self.zone:                          # 走得到的範圍
+            u, v = self.xy(x, y)
+            cv2.rectangle(img, (u - 7, v - 7), (u + 7, v + 7), (70, 60, 45), -1)
+        cv2.circle(img, self.xy(0, 0), 14, (160, 160, 160), -1)                      # 底座
+        text = [('從上面看（上 = 前）', 'top view (up = forward)', (W + 10, 8), 18, (255, 255, 255))]
+        left = [('手腕鏡頭', 'wrist camera', (10, 8), 18, (255, 255, 255))]
+        for zh, en, (cx, cy) in (('前', 'F', (W // 2 - 9, 30)), ('後', 'B', (W // 2 - 9, H - 28)), ('左', 'L', (8, H // 2 - 12)), ('右', 'R', (W - 28, H // 2 - 12))):
+            left.append((zh, en, (cx, cy), 18, (0, 255, 255)))
+            text.append((zh, en, (cx + W, cy), 18, (0, 255, 255)))
+        self.base = self.put(img, text)
+        lay = self.put(np.full((H, W, 3), 1, np.uint8), left)                        # 1 = 透明
+        self.label = lay, (lay != 1).any(axis=2)
+
+    def draw(self, cam, q, tele, boxes):
+        cv2, W, H = self.cv2, self.W, self.H
+        if self.base is None:
+            self.static()
+        img = self.base.copy()
+        if cam is not None:
+            img[:H, :W] = cv2.resize(cam, (W, H))
+        img[:H, :W][self.label[1]] = self.label[0][self.label[1]]
+        for x, y in boxes:
+            u, v = self.xy(x, y)
+            cv2.rectangle(img, (u - 14, v - 14), (u + 14, v + 14), (60, 60, 230), -1)
+        if q is not None:
+            tool = self.arm.fk(q, self.arm.tool_chain)[0]
+            pc, Rc, _ = self.arm.fk(q)
+            c = Rc.T @ (np.array([tool[0], tool[1], 0.04]) - pc)                     # 夾爪落點 → 相機座標
+            if c[2] > 0.02:                                                          # 🧠 針孔投影：u = f·x/z
+                f = W / 2 / math.tan(1.1 / 2)
+                cv2.drawMarker(img, (int(np.clip(W / 2 + f * c[0] / c[2], 0, W - 1)), int(np.clip(H / 2 + f * c[1] / c[2], 0, H - 1))),
+                               (0, 255, 255), cv2.MARKER_CROSS, 40, 3)
+            u, v = self.xy(tool[0], tool[1])
+            if tele.on:                                                              # 從按下去的地方畫箭頭到現在
+                z = (tool[0] - (pc - tele.p0)[0], tool[1] - (pc - tele.p0)[1])
+                cv2.circle(img, self.xy(*z), 6, (255, 255, 255), 2)
+                g = (z[0] + tele.d_f[0], z[1] + tele.d_f[1])
+                cv2.arrowedLine(img, self.xy(*z), self.xy(*g), (0, 255, 0), 3, tipLength=0.2)
+            cv2.circle(img, (u, v), 11, (0, 255, 255), 3)
+        words = self.words(tele)
+        if self.words_img[0] != words:                  # 文字有變才重畫
+            bar = self.put(np.full((60, W * 2, 3), 30, np.uint8), [(*words, (12, 10), 30, (0, 255, 0) if tele.on else (180, 180, 180))])
+            self.words_img = words, bar
+        img[H:] = self.words_img[1]
+        return img
+
+    @staticmethod
+    def words(tele):
+        if tele.going:
+            return '先走到起始姿勢，等一下...', 'moving to start...'
+        if not tele.on:
+            return '手指按住手機 = 開始（現在的位置就是基準）', 'hold phone screen to start'
+        if tele.fingers >= 2:
+            return '兩指：原地轉鏡頭', 'rotating camera'
+        out = [(f'往{a if v > 0 else b} {abs(v) * 100:.0f} cm', f'{c if v > 0 else d} {abs(v) * 100:.0f}cm')
+               for v, a, b, c, d in zip(tele.d_f, '前左上', '後右下', ('fwd', 'left', 'up'), ('back', 'right', 'down')) if abs(v) >= 0.01]
+        edge = ('　到邊界了', '  EDGE') if '邊界' in tele.msg else ('', '')
+        return ('　'.join(o[0] for o in out) or '基準點（還沒移動）') + edge[0], ('  '.join(o[1] for o in out) or 'at zero') + edge[1]
+
+    def put(self, img, text):
+        cv2 = self.cv2
+        if self.pil is None:
+            for _zh, en, (x, y), size, col in text:
+                cv2.putText(img, en, (x, y + size), cv2.FONT_HERSHEY_SIMPLEX, size / 32, col, 2)
+            return img
+        Image, ImageDraw = self.pil
+        im = Image.fromarray(img)
+        d = ImageDraw.Draw(im)
+        for zh, _en, pos, size, col in text:
+            d.text(pos, zh, font=self.font[size], fill=col, stroke_width=2, stroke_fill=(0, 0, 0))
+        return np.array(im)
+
+    def show(self, *a):
+        self.cv2.imshow('phone teleop', self.draw(*a))
+        self.cv2.waitKey(1)
+
+
+def gazebo_view_from_behind():
+    """把 Gazebo 視窗的視角移到手臂正後方：這樣畫面的左右前後 = 手機的左右前後（失敗就算了，不影響遙控）"""
+    import subprocess
+    req = 'pose: {position: {x: -0.75, y: 0, z: 1.05}, orientation: {x: 0, y: 0.3827, z: 0, w: 0.9239}}'
+    try:
+        subprocess.Popen(['gz', 'service', '-s', '/gui/move_to/pose', '--reqtype', 'gz.msgs.GUICamera',
+                          '--reptype', 'gz.msgs.Boolean', '--timeout', '2000', '--req', req],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument('--no-window', action='store_true')
     ap.add_argument('--here', action='store_true')
     ap.add_argument('--no-touch', action='store_true')
     ap.add_argument('--arkit', action='store_true')
@@ -308,7 +454,8 @@ def main():
 
     import rclpy
     from rclpy.node import Node
-    from sensor_msgs.msg import JointState
+    from sensor_msgs.msg import Image, JointState
+    from std_msgs.msg import Float32MultiArray
     from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
     arm, ph = Arm(URDF), Phone(arkit=a.arkit)
@@ -339,6 +486,24 @@ def main():
             last['print'], last['n'] = t, ph.n
 
     node.create_timer(1 / RATE, tick)
+    if not a.no_window:
+        win, view = Window(arm), {'cam': None, 'boxes': []}
+
+        def on_cam(m):
+            im = np.frombuffer(bytes(m.data), np.uint8).reshape(m.height, m.step)[:, :m.width * 3].reshape(m.height, m.width, 3)
+            view['cam'] = im[:, :, ::-1] if m.encoding == 'rgb8' else im
+
+        def on_boxes(m):
+            d = list(m.data)
+            view['boxes'] = [(d[i], d[i + 1]) for i in range(0, len(d) - 7, 8)]
+
+        def show():
+            q = np.array([now[j] for j in JOINTS]) if all(j in now for j in JOINTS) else None
+            win.show(view['cam'], q, tele, view['boxes'])
+        node.create_subscription(Image, '/wrist_camera/image', on_cam, 1)
+        node.create_subscription(Float32MultiArray, '/objects_info', on_boxes, 1)      # 有開「辨識」才有方塊
+        node.create_timer(1 / 12, show)
+        gazebo_view_from_behind()
     print(f'等手機資料（port {PORT}）...  Ctrl+C 結束')
     try:
         rclpy.spin(node)
