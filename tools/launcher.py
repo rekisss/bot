@@ -79,6 +79,8 @@ def command_for(key, args):
                      f'control_msgs/action/FollowJointTrajectory "{goal}" | grep -E "accepted|rejected|error|status"')
     if key == 'view_wrist':
         return WS + 'ros2 run rqt_image_view rqt_image_view /wrist_camera/image'
+    if key == 'phone':                            # 12/26：手機當手腕鏡頭（說明在 tools/phone_teleop.py 最上面）
+        return WS + 'echo "電腦 IP：$(hostname -I)（ZIG SIM 填 192.168 開頭那個，port 50000）" && python3 ~/bot/tools/phone_teleop.py'
     if key == 'view_det':
         return WS + 'python3 ~/bot/tools/view_compressed.py /locate_object/image/compressed'
     if key == 'locate':
@@ -99,7 +101,7 @@ TITLES = {      # 也是 tmux 分頁名稱：不要有空白
     'clean': '清理', 'start_all': 'Gazebo+MoveIt', 'cam': 'ESP32鏡頭', 'view_sim': '模擬相機畫面',
     'view_cam': 'ESP32畫面', 'hz': 'hz', 'box': '放紅方塊', 'locate': '辨識', 'goto': '走過去',
     'boxes': '隨機方塊', 'grip_open': '夾爪', 'grip_close': '夾爪',
-    'view_wrist': '手腕鏡頭', 'view_det': '辨識畫面',
+    'view_wrist': '手腕鏡頭', 'phone': '手機遙控', 'view_det': '辨識畫面',
     'build': 'build', 'sync': '收工同步', 'shell': '終端機',
 }
 
@@ -132,7 +134,7 @@ def open_tab(key, *args):
 #   tmux 下面那排是分頁名稱：滑鼠點就能切換；Ctrl+B 再按 N = 下一頁
 # ---------------------------------------------------------------------------
 SESSION = 'r005'
-LONG = {'start_all', 'cam', 'view_sim', 'view_cam', 'view_wrist', 'view_det', 'locate', 'hz'}
+LONG = {'start_all', 'cam', 'view_sim', 'view_cam', 'view_wrist', 'view_det', 'phone', 'locate', 'hz'}
 
 
 def tmux(*a, **kw):
@@ -181,7 +183,7 @@ def window_name(key, args):
 KILL = [            # 順序：先砍 launch（免得它收尾時又印一堆），再砍 Gazebo，最後其他
     'ros2 launch', 'gz sim', 'gz-sim', 'gzserver', 'gzclient', 'ros_gz', 'parameter_bridge',
     'move_group', 'rviz2', 'robot_state_publisher', 'controller_manager', 'pendant_bridge',
-    'locate_object', 'goto_target', 'ros2 topic', 'ros2 action', '_ros2_daemon',
+    'locate_object', 'goto_target', 'phone_teleop', 'phone_tf', 'phone_udp', 'ros2 topic', 'ros2 action', '_ros2_daemon',
 ]
 
 
@@ -457,7 +459,8 @@ def gui():
     f = group('④ 模擬鏡頭', 0, right)
     btn(f, '環境相機畫面', 'view_sim', 0, 0)
     btn(f, '手腕鏡頭畫面', 'view_wrist', 0, 1)
-    btn(f, '點雲 hz', 'hz', 1, 0, lambda: ['/camera/points'], span=2)
+    btn(f, '手機遙控鏡頭', 'phone', 1, 0)
+    btn(f, '點雲 hz', 'hz', 1, 1, lambda: ['/camera/points'])
 
     f = group('⑤ ESP32 鏡頭（實體，步驟 16）', 1, right)
     ttk.Label(f, text='IP（空白 = 自動找）').grid(row=0, column=0, sticky='w', padx=6)
