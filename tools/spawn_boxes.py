@@ -12,7 +12,7 @@
 範圍：夾爪朝下碰得到、環境相機也看得到的地方（下面 R_RANGE、ANG 可以改）
   🧠 為什麼離底座不能太近：夾爪朝下夾 4 cm 方塊時，手腕（joint5）大約在 z = 0.25，
      肩膀（joint2）在 z = 0.167。手肘最多只能彎 120°（URDF 極限），三角形 0.24、0.242
-     夾角至少 60° → 肩膀到手腕至少 0.241 m → 方塊離底座至少約 0.23 m
+     夾角至少 60° → 肩膀到手腕至少 0.241 m → 方塊離底座至少約 0.23 m（實測要 0.25 以上才降得到桌面）
 方塊之間至少隔 GAP，才不會疊在一起、夾的時候也不會撞到隔壁
 """
 import math
@@ -22,12 +22,12 @@ import sys
 
 WORLD = 'r005_world'
 SIZE = 0.04                     # 方塊邊長 4 cm（夾爪開口 6 cm）
-R_RANGE = (0.24, 0.38)          # 離底座中心的距離（太近手肘彎不過來，太遠手伸太直）
+R_RANGE = (0.27, 0.38)          # 離底座中心的距離（太近手肘彎不過來，太遠手伸太直）。12/26：0.25 以內實測放不到桌面
 ANG = 40                        # 左右各幾度（以 x 軸正前方為 0°）
 GAP = 0.08                      # 方塊中心至少隔 8 cm
 MAX_BOXES = 10
 TRAY = 0.16                     # 盒子邊長 16 cm、高 2 cm、壁厚 3 mm：放得下 2 × 2 個方塊
-TRAY_R = (0.29, 0.33)           # 盒子中心離底座多遠
+TRAY_R = (0.32, 0.35)           # 盒子中心離底座多遠
 TRAY_ANG = 75                   # 盒子可以放得比方塊更旁邊
 TRAY_GAP = TRAY / 2 * math.sqrt(2) + 0.05       # 盒子中心離方塊至少多遠（留夾爪的空間）
 
@@ -66,13 +66,15 @@ def remove(name):
 
 def pose_of(name):
     """Gazebo 裡一個模型現在的 (x, y, z, 轉幾度 rad)，讀不到就 None"""
-    info = subprocess.run(['gz', 'model', '-m', name, '-p'], capture_output=True, text=True).stdout
-    nums = [l for l in info.splitlines() if l.strip().startswith('[')]
-    try:
-        x, y, z = [float(v) for v in nums[0].strip(' []').split()][:3]
-        return x, y, z, float(nums[1].strip(' []').split()[2])
-    except (IndexError, ValueError):
-        return None
+    for _ in range(3):                              # Gazebo 忙的時候偶爾不回答 → 再問一次
+        info = subprocess.run(['gz', 'model', '-m', name, '-p'], capture_output=True, text=True).stdout
+        nums = [l for l in info.splitlines() if l.strip().startswith('[')]
+        try:
+            x, y, z = [float(v) for v in nums[0].strip(' []').split()][:3]
+            return x, y, z, float(nums[1].strip(' []').split()[2])
+        except (IndexError, ValueError):
+            continue
+    return None
 
 
 def models():
@@ -124,12 +126,15 @@ def tray(arg=None):
         return
     boxes = {n: pose_of(n) for n in existing_boxes()}
     boxes = {n: p for n, p in boxes.items() if p}
-    inside = {n: p for n, p in boxes.items() if old and in_tray(p, old)}
+    inside = {n: p for n, p in boxes.items() if old and p[2] < 0.04 and in_tray(p, old)}   # 太高 = 夾在手上的，不算
     spot = tray_spot([p for n, p in boxes.items() if n not in inside], old)
     if spot is None:
         print('找不到放得下盒子的空位：方塊太多了，先清掉幾個')
         return
     x, y, yaw = spot
+    if old is None and 'tray' in models():
+        print('讀不到盒子的位置（Gazebo 太忙），再按一次')
+        return
     if old is None:
         subprocess.run(['ros2', 'run', 'ros_gz_sim', 'create', '-world', WORLD, '-name', 'tray', '-x', f'{x:.3f}',
                         '-y', f'{y:.3f}', '-z', '0.002', '-Y', f'{yaw:.3f}', '-string', tray_sdf()],

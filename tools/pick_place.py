@@ -11,8 +11,11 @@
   --no-window       不開畫面
 
 🧠 為什麼不用一步一步教：程式裡沒有寫死任何位置，只有「規則」
-   找方塊 → 去夾 → 夾到了嗎？ → 找盒子 → 去放 → 再找下一個（狀態機，下面 Worker.step）
+   找方塊 → 飛到正上方 → 手腕鏡頭對準 → 往下夾 → 夾到了嗎？ → 找盒子 → 去放 → 再找下一個（狀態機，下面 Worker.step）
    相機每張畫面都重算一次位置，手臂每 1/40 秒往「最新的」位置修正 → 目標移動也追得到
+🧠 為什麼要換手腕鏡頭（12/27 作者的想法）：靠近時手會擋住環境相機，又急著往下衝 → 指尖把方塊撞歪 1.5 cm
+   自己不知道 → 只夾到邊邊 → 抬起來就滑掉。所以先停在上方 HOVER 高，用手腕鏡頭重新量一次再垂直下去
+   手腕鏡頭沒有深度也能算位置：方塊頂面多高已經知道（環境相機量過），視線跟那個平面的交點就是答案
 🧠 為什麼比 goto_target 快：不用每次叫 MoveIt 規劃、停下來再規劃下一段，移動和下降是連在一起的
    代價：不會避開障礙物（只會先抬高再平移）→ 只給模擬用
 
@@ -32,9 +35,10 @@ from phone_teleop import JOINTS, RATE, START, Arm, Gripper
 TOOL_TO_TIP = 0.015         # tool0 到指尖
 MAX_TOP = 0.07              # 頂面高於這個 = 夾在半空中的，不是桌上的東西
 MIN_PIXELS = 40
-R_MIN, R_MAX = 0.225, 0.41  # 夾爪朝下時碰得到的範圍（離底座中心）
+R_MIN, R_MAX = 0.255, 0.42  # 夾爪朝下時碰得到桌面的範圍（離底座中心）。12/27：0.25 以內手肘彎到極限，降不下去
 TRAVEL = 0.12               # 平移時 tool0 的高度
 CLEAR = 0.085               # 低於這個高度不准大幅平移（會撞到旁邊的方塊、盒子）
+HOVER = 0.10                # 夾之前先停在 tool0 離桌面多高的地方，用手腕鏡頭對準
 JOINT_VEL = 2.0             # 關節最快幾 rad/s（URDF 極限 3.14）
 
 
@@ -136,6 +140,35 @@ class Vision:
         return bool(np.all(np.abs(q) < self.tray['size'] / 2 + margin))
 
 
+class WristEye:
+    """手腕鏡頭（一般彩色鏡頭，沒有深度）：停在方塊上方時，量方塊相對夾爪偏了多少"""
+
+    def __init__(self, arm):
+        self.arm, self.shot = arm, None                 # shot = (影像, K, 拍的時間)
+
+    def locate(self, q, box):
+        """回傳 (xy, 角度) 或 None。box = 環境相機看到的（用它的高度和大小來核對）"""
+        bgr, K, _ = self.shot
+        red = Vision.find(bgr)[0]
+        n, lab, st, _ = cv2.connectedComponentsWithStats(red)
+        p, R, _ = self.arm.fk(q)                        # 鏡頭現在在哪、朝哪
+        best = None
+        for k in range(1, n):
+            x, y, w, h, area = st[k]
+            if area < 200 or x <= 1 or y <= 1 or x + w >= red.shape[1] - 1 or y + h >= red.shape[0] - 1:
+                continue                                # 太小、或超出畫面（只看到一部分，量不準）
+            v, u = np.nonzero(lab == k)
+            d = np.stack([(u - K[2]) / K[0], (v - K[5]) / K[4], np.ones(len(u))], axis=1) @ R.T
+            P = p + d * ((box['top'] - p[2]) / d[:, 2])[:, None]        # 🧠 視線打到「頂面高度」那個平面的點
+            xy, yaw, size = Vision.rect(P)
+            if np.any(np.abs(size - box['size']) > 0.01):
+                continue
+            off = np.linalg.norm(xy - box['xy'])
+            if off < 0.05 and (best is None or off < best[0]):
+                best = (off, xy, yaw)
+        return best and best[1:]
+
+
 # ---------------------------------------------------------------- 手
 class Mover:
     """夾爪一直朝下，追著目標 (x, y, z, 角度) 跑。
@@ -144,7 +177,7 @@ class Mover:
 
     def __init__(self, arm, speed):
         self.arm, self.k = arm, speed
-        self.q = None
+        self.q = self.goal = None
         p1, R1, _ = arm.fk(START, arm.tool_chain)
         p2, R2, _ = arm.fk(START)
         self.off, self.Rtc = R1.T @ (p2 - p1), R1.T @ R2          # tool0 → 鏡頭（IK 是對鏡頭解的）
@@ -162,17 +195,18 @@ class Mover:
         home = self.rho0 + math.atan2(xy[1], xy[0])
         return home + wrap(yaw - home, period)
 
-    def step(self, xy, z, yaw, dt, travel=TRAVEL):
+    def step(self, xy, z, yaw, dt, travel=TRAVEL, k=1.0, vz=0.40):
+        """k = 這一段的速度倍率，vz = 垂直最快（公尺/秒）"""
         goal = np.array([math.atan2(xy[1], xy[0]), math.hypot(*xy), z, yaw])
-        s = self.s
+        self.goal, s = goal, self.s
         dist = math.hypot(s[1] * math.cos(s[0]) - xy[0], s[1] * math.sin(s[0]) - xy[1])
         goal[2] = min(max(travel, z), z + 2.5 * max(0.0, dist - 0.004))
         lift = np.clip((s[2] - (CLEAR - 0.02)) / 0.02, 0, 1)      # 還沒抬高 → 不准平移
         if dist < 0.03:
             lift = max(lift, 0.4)                                 # 已經很靠近：允許小幅修正
         r = max(s[1], 0.1)
-        vmax = np.array([0.6 / r * lift, 0.45 * lift, 0.40, 3.0]) * self.k
-        amax = np.array([2.0 / r, 1.5, 2.0, 12.0]) * self.k
+        vmax = np.array([0.6 / r * lift, 0.45 * lift, vz, 3.0]) * self.k * k
+        amax = np.array([2.0 / r, 1.5, 2.0, 12.0]) * self.k * k
         e = goal - s
         e[3] = wrap(e[3])
         # 🧠 v = √(2·a·距離)：剛好能在終點煞停的最快速度
@@ -220,6 +254,8 @@ class Worker:
 
     def __init__(self, arm, vision, to=None, speed=1.0, log=print):
         self.eye, self.move, self.hand, self.to = vision, Mover(arm, speed), Gripper(), to
+        self.wrist = WristEye(arm)
+        self.still = 0.0                                # 手臂停穩多久了
         self.state, self.t0, self.log, self.msg = 'start', 0.0, log, ''
         self.fails, self.done, self.placed = [], 0, []
         self.memory = []                                # 最近 3 秒看過的方塊 (位置, 時間)：手臂會擋住相機，不能只看這一張
@@ -242,7 +278,7 @@ class Worker:
     def finished(self, b):
         if self.to is None:
             return self.eye.in_tray(b['xy'])
-        return any(np.linalg.norm(b['xy'] - p) < 0.03 for p in self.placed)
+        return any(np.linalg.norm(b['xy'] - p) < 0.045 for p in self.placed)
 
     def candidates(self):
         out = []
@@ -265,9 +301,9 @@ class Worker:
 
     # ---- 選放的位置
     def slots(self):
-        if self.to is not None:                         # 指定位置：那一點開始，每 7 cm 一個（沿著圓弧排，都碰得到）
+        if self.to is not None:                         # 指定位置：那一點開始，每 9 cm 一個（沿著圓弧排，都碰得到）
             r, a = math.hypot(*self.to), math.atan2(self.to[1], self.to[0])
-            return [np.array([r * math.cos(a + k * 0.07 / r), r * math.sin(a + k * 0.07 / r)]) for k in (0, 1, -1, 2, -2, 3, -3)]
+            return [np.array([r * math.cos(a + k * 0.09 / r), r * math.sin(a + k * 0.09 / r)]) for k in (0, 1, -1, 2, -2, 3, -3)]
         tr = self.eye.tray
         d = tr['size'] / 2 - 0.041                      # 方塊中心離盒子外緣 4.1 cm
         pts = [(i * d[0], j * d[1]) for i in (-1, 1) for j in (-1, 1)] if min(d) > 0.025 else [(0, 0)]
@@ -316,19 +352,8 @@ class Worker:
         age = t - self.t0
         if self.state == 'look':
             self.look(t, dt, age)
-        elif self.state == 'pick':
-            self.track()
-            b = self.goal
-            z = max(0.02, b['top'] - 0.02)
-            yaw = m.best_yaw(b['yaw'], b['xy'], math.pi / 2 if b['size'][1] < 0.052 else math.pi)
-            ok = m.step(b['xy'], z, yaw, dt)
-            exy, ez = m.error(q, b['xy'], z)
-            if ok and exy < 0.006 and ez < 0.005 and abs(wrap(m.s[3] - yaw)) < 0.05:
-                self.say('夾取中')
-                event = 'grip'
-                self.go('grip', t)
-            elif age > 8 or not ok and age > 1:
-                self.fail(t, '到不了這個方塊')
+        elif self.state in ('pick', 'aim', 'down'):
+            event = self.approach(q, t, dt, age)
         elif self.state == 'grip':
             if self.hand.state == 'holding':
                 self.held = self.held or t
@@ -367,6 +392,44 @@ class Worker:
                 self.go('look', t)
         cmd, _ = self.hand.step(f, 0.0, event, t, dt)
         return m.q, cmd
+
+    def approach(self, q, t, dt, age):
+        """pick：飛到正上方 → aim：停穩、手腕鏡頭對準 → down：垂直往下"""
+        m = self.move
+        if self.state == 'pick':
+            self.track()                                # 還沒到上方：環境相機看得到，跟著它
+        b = self.goal
+        z = max(0.02, b['top'] - 0.02) if self.state == 'down' else b['top'] + HOVER - 0.04
+        yaw = m.best_yaw(b['yaw'], b['xy'], math.pi / 2 if b['size'][1] < 0.052 else math.pi)
+        ok = m.step(b['xy'], z, yaw, dt, vz=0.15 if self.state == 'down' else 0.40)
+        exy, ez = m.error(q, b['xy'], z)                # 看「真的手臂」在哪，不是命令在哪
+        there = ok and exy < 0.004 and ez < 0.005 and abs(wrap(m.s[3] - yaw)) < 0.05
+        self.still = self.still + dt if there else 0.0
+        if age > (3 if self.state == 'down' else 6) or not ok and age > 1:
+            self.fail(t, '被擋住，降不下去' if self.state == 'down' and ok else '到不了這個方塊')
+        elif self.state == 'pick' and self.still > 0.1:
+            self.aims = 0
+            self.go('aim', t)
+        elif self.state == 'aim':
+            shot = self.wrist.shot
+            if self.still > 0.05 and shot is not None and shot[2] > max(self.t0, t - self.still) + 0.02:
+                got = self.wrist.locate(q, b)
+                self.wrist.shot = None                  # 一張只用一次
+                if got is not None:
+                    off = np.linalg.norm(got[0] - b['xy'])
+                    self.goal = dict(b, xy=got[0], yaw=got[1])
+                    self.aims += 1
+                    if off < 0.003 or self.aims >= 4:   # 對準了
+                        self.say('對準了，往下夾')
+                        self.go('down', t)
+            if self.state == 'aim' and age > 1.5:
+                self.say('手腕鏡頭看不到方塊，用環境相機的位置夾')
+                self.go('down', t)
+        elif self.state == 'down' and self.still > 0.05:
+            self.say('夾取中')
+            self.go('grip', t)
+            return 'grip'
+        return None
 
     def look(self, t, dt, age):
         m = self.move
@@ -422,7 +485,7 @@ class Worker:
         else:
             z, yaw = half + 0.002, m.rho0 + math.atan2(p[1], p[0])
         yaw = m.best_yaw(yaw, p, math.pi / 2)
-        ok = m.step(p, z, yaw, dt)
+        ok = m.step(p, z, yaw, dt, k=0.8)               # 夾著東西走慢一點
         exy, ez = m.error(q, p, z)
         if ok and exy < 0.008 and ez < 0.006 and abs(wrap(m.s[3] - yaw)) < 0.08:
             self.spot = p
@@ -446,7 +509,7 @@ class Worker:
 
 
 # ---------------------------------------------------------------- 畫面
-STATE_EN = {'start': 'START', 'look': 'LOOK', 'pick': 'GO TO BOX', 'grip': 'GRIP', 'lift': 'LIFT', 'place': 'TO TRAY',
+STATE_EN = {'start': 'START', 'look': 'LOOK', 'pick': 'GO TO BOX', 'aim': 'AIM (WRIST CAM)', 'down': 'DOWN', 'grip': 'GRIP', 'lift': 'LIFT', 'place': 'TO TRAY',
             'drop': 'RELEASE', 'up': 'UP', 'recover': 'RETRY'}
 
 
@@ -470,7 +533,7 @@ def draw(bgr, eye, w, K):
         x, y, bw, bh = [k * v for v in b['uv']]
         col = (120, 220, 120) if w.finished(b) else (0, 255, 255)
         cv2.rectangle(img, (x, y), (x + bw, y + bh), col, 1)
-    if w.state in ('pick', 'grip'):
+    if w.state in ('pick', 'aim', 'down', 'grip'):
         cv2.drawMarker(img, px(*w.goal['xy'], w.goal['top']), (0, 255, 0), cv2.MARKER_CROSS, 30, 2)
     elif w.state in ('place', 'drop') and w.slot is not None:
         cv2.drawMarker(img, px(*w.slots()[w.slot], 0.02), (0, 255, 0), cv2.MARKER_CROSS, 30, 2)
@@ -494,6 +557,7 @@ def main():
     ap.add_argument('--once', action='store_true')
     ap.add_argument('--speed', type=float, default=1.0)
     ap.add_argument('--no-window', action='store_true')
+    ap.add_argument('--debug', action='store_true', help='印出每一步想去哪、實際在哪（除錯用）')
     a = ap.parse_args()
     to = None
     if a.to:
@@ -519,7 +583,6 @@ def main():
     node = Node('pick_place')
     now, cam = {}, {'K': None, 'depth': {}, 'bgr': None, 'color': {}}
     fingers = ['finger_left_joint', 'finger_right_joint']
-    node.create_subscription(JointState, '/joint_states', lambda m: now.update(zip(m.name, m.position)), 10)
     pub = node.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 1)
     grip_pub = node.create_publisher(JointTrajectory, '/gripper_controller/joint_trajectory', 1)
 
@@ -529,7 +592,7 @@ def main():
         cam[kind][key] = m
         if cam['K'] is not None and key in cam['color'] and key in cam['depth']:
             cam['bgr'] = to_array(cam['color'][key])
-            eye.update(cam['bgr'], to_array(cam['depth'][key]), cam['K'], time.time())
+            eye.update(cam['bgr'], to_array(cam['depth'][key]), cam['K'], key[0] + key[1] * 1e-9)
             cam['color'].clear()
             cam['depth'].clear()
         for old in list(cam[kind])[:-5]:
@@ -538,7 +601,14 @@ def main():
     node.create_subscription(CameraInfo, '/camera/camera_info', lambda m: cam.update(K=list(m.k)), 10)
     node.create_subscription(Image, '/camera/image', lambda m: pair('color', m), qos_profile_sensor_data)
     node.create_subscription(Image, '/camera/depth_image', lambda m: pair('depth', m), qos_profile_sensor_data)
-    last = {'t': time.time(), 'start': time.time()}
+    wrist = {'K': None}
+
+    def on_wrist(m):
+        if wrist['K'] is not None and w.state == 'aim':
+            w.wrist.shot = (to_array(m), wrist['K'], m.header.stamp.sec + m.header.stamp.nanosec * 1e-9)
+    node.create_subscription(CameraInfo, '/wrist_camera/camera_info', lambda m: wrist.update(K=list(m.k)), 10)
+    node.create_subscription(Image, '/wrist_camera/image', on_wrist, qos_profile_sensor_data)
+    last = {'t': None}
 
     def send(p, names, q, ms):
         m = JointTrajectory(joint_names=names)
@@ -547,25 +617,42 @@ def main():
         m.points = [pt]
         p.publish(m)
 
-    def tick():
-        t = time.time()
-        dt, last['t'] = min(t - last['t'], 0.05), t
+    def on_joints(m):
+        """🧠 用「模擬時間」（訊息上的時間）不用手錶的時間：Gazebo 常常只有 0.3～0.6 倍速，
+        照手錶的時間送命令，手臂會一直落後，程式就以為它卡住了、或手指停了"""
+        now.update(zip(m.name, m.position))
+        t = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+        if last['t'] is None or t < last['t']:          # 第一筆，或 Gazebo 重開（時間歸零）
+            last['t'] = t
+        if t - last['t'] >= 1 / RATE - 1e-6:
+            dt, last['t'] = min(t - last['t'], 0.05), t
+            tick(t, dt)
+
+    def tick(t, dt):
+        if w.move.q is None and node.get_node_names().count('pick_place') > 1:
+            w.say('已經有另一支自動夾放在跑，兩支會搶手臂 → 關掉那支，我會自動開始')
+            return
         if w.move.q is None and 'phone_teleop' in node.get_node_names():    # 兩支會搶手臂
             w.say('手機遙控還開著 → 先關掉它（那一頁按 Ctrl+C），我會自動開始')
             return
         if not all(j in now for j in JOINTS + fingers):
-            if t - last['start'] > 3:
-                w.say('等 /joint_states（Gazebo 開了嗎？夾爪裝了嗎？）')
+            w.say('/joint_states 裡沒有手指：臨時夾爪裝了嗎？')
             return
         q, g = w.step(np.array([now[j] for j in JOINTS]), np.array([now[f] for f in fingers]), t, dt)
         send(pub, JOINTS, q, 40)
+        if a.debug and w.move.q is not None and hasattr(w.move, 's'):
+            p = w.move.arm.fk(np.array([now[j] for j in JOINTS]), w.move.arm.tool_chain)[0]
+            tr = eye.tray
+            print('#', f'{t:.2f}', w.state, 'cmd', w.move.s.round(3), 'goal', None if w.move.goal is None else w.move.goal.round(3), 'real', p.round(3),
+                  'tray', None if tr is None else (tr['xy'].round(3), round(tr['yaw'], 2), tr['size'].round(3)), w.slot, 'f', round(now[fingers[0]], 4), round(now[fingers[1]], 4), None if g is None else np.round(g, 4), flush=True)
         if g is not None:
             send(grip_pub, fingers, g, 50)
         if a.once and w.idle:
             print(f'完成，共放好 {w.done} 個', flush=True)
             last['stop'] = True
 
-    node.create_timer(1 / RATE, tick)
+    node.create_subscription(JointState, '/joint_states', on_joints, 10)
+    node.create_timer(3.0, lambda: last['t'] is None and w.say('等 /joint_states（Gazebo 開了嗎？）'))
     if not a.no_window:
         def show():
             if cam['bgr'] is not None:
