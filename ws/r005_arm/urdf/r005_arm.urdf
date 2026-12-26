@@ -208,13 +208,15 @@
     </collision>
   </link>
 
-  <!-- 🧠 兩根手指都是 prismatic（滑動）關節：0 = 合起來，0.03 = 各往外 3 cm（開口 6 cm，方塊 4 cm） -->
+  <!-- 🧠 兩根手指都是 prismatic（滑動）關節：0 = 合起來，0.03 = 各往外 3 cm（開口 6 cm，方塊 4 cm）
+       極限故意多留 5 mm（-0.005～0.035）：12/26 剛好設 0～0.03、又從 0.03 開機 → 手指頂在極限上卡住不動 -->
   <joint name="finger_left_joint" type="prismatic">
     <parent link="gripper_base"/>
     <child link="finger_left"/>
     <origin xyz="0 0 0.02" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
-    <limit lower="0" upper="0.03" effort="20" velocity="0.1"/>
+    <limit lower="-0.005" upper="0.035" effort="20" velocity="0.1"/>
+    <dynamics damping="0.5" friction="0.0"/>
   </joint>
   <link name="finger_left">
     <inertial>
@@ -238,7 +240,8 @@
     <child link="finger_right"/>
     <origin xyz="0 0 0.02" rpy="0 0 0"/>
     <axis xyz="0 -1 0"/>
-    <limit lower="0" upper="0.03" effort="20" velocity="0.1"/>
+    <limit lower="-0.005" upper="0.035" effort="20" velocity="0.1"/>
+    <dynamics damping="0.5" friction="0.0"/>
   </joint>
   <link name="finger_right">
     <inertial>
@@ -328,12 +331,12 @@
     </joint>
     <joint name="finger_left_joint">
       <command_interface name="position"/>
-      <state_interface name="position"><param name="initial_value">0.03</param></state_interface>
+      <state_interface name="position"><param name="initial_value">0.025</param></state_interface>
       <state_interface name="velocity"/>
     </joint>
     <joint name="finger_right_joint">
       <command_interface name="position"/>
-      <state_interface name="position"><param name="initial_value">0.03</param></state_interface>
+      <state_interface name="position"><param name="initial_value">0.025</param></state_interface>
       <state_interface name="velocity"/>
     </joint>
   </ros2_control>
