@@ -184,13 +184,112 @@
     <limit lower="-3.1416" upper="3.1416" effort="50" velocity="3.14"/>
   </joint>
 
-  <!-- ✋ 手尖：link6 法蘭盤表面，MoveIt 用它當規劃的終點 -->
-  <joint name="tool0_joint" type="fixed">
+  <!-- ===== 12/26 臨時夾爪（之後換自己畫的）：方塊底座 + 兩根平行手指 + 手腕鏡頭 ===== -->
+  <!-- 夾爪底座：鎖在 link6 法蘭盤表面（原本 tool0 的位置），沿 link6 的 z 往外長 -->
+  <joint name="gripper_base_joint" type="fixed">
     <parent link="link6"/>
-    <child link="tool0"/>
+    <child link="gripper_base"/>
     <origin xyz="0 0 0.0125" rpy="0 0 0"/>
   </joint>
+  <link name="gripper_base">
+    <inertial>
+      <origin xyz="0 0 0.01"/>
+      <mass value="0.08"/>
+      <inertia ixx="3e-5" ixy="0" ixz="0" iyy="2e-5" iyz="0" izz="4e-5"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.01"/>
+      <geometry><box size="0.04 0.08 0.02"/></geometry>
+      <material name="dark"><color rgba="0.2 0.2 0.25 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.01"/>
+      <geometry><box size="0.04 0.08 0.02"/></geometry>
+    </collision>
+  </link>
+
+  <!-- 🧠 兩根手指都是 prismatic（滑動）關節：0 = 合起來，0.03 = 各往外 3 cm（開口 6 cm，方塊 4 cm） -->
+  <joint name="finger_left_joint" type="prismatic">
+    <parent link="gripper_base"/>
+    <child link="finger_left"/>
+    <origin xyz="0 0 0.02" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="0" upper="0.03" effort="20" velocity="0.1"/>
+  </joint>
+  <link name="finger_left">
+    <inertial>
+      <origin xyz="0 0.005 0.025"/>
+      <mass value="0.02"/>
+      <inertia ixx="5e-6" ixy="0" ixz="0" iyy="5e-6" iyz="0" izz="1e-6"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0.005 0.025"/>
+      <geometry><box size="0.02 0.01 0.05"/></geometry>
+      <material name="orange"><color rgba="1.0 0.55 0.1 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0.005 0.025"/>
+      <geometry><box size="0.02 0.01 0.05"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="finger_right_joint" type="prismatic">
+    <parent link="gripper_base"/>
+    <child link="finger_right"/>
+    <origin xyz="0 0 0.02" rpy="0 0 0"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="0" upper="0.03" effort="20" velocity="0.1"/>
+  </joint>
+  <link name="finger_right">
+    <inertial>
+      <origin xyz="0 -0.005 0.025"/>
+      <mass value="0.02"/>
+      <inertia ixx="5e-6" ixy="0" ixz="0" iyy="5e-6" iyz="0" izz="1e-6"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 -0.005 0.025"/>
+      <geometry><box size="0.02 0.01 0.05"/></geometry>
+      <material name="orange"><color rgba="1.0 0.55 0.1 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 -0.005 0.025"/>
+      <geometry><box size="0.02 0.01 0.05"/></geometry>
+    </collision>
+  </link>
+
+  <!-- 手指要「黏」得住方塊：摩擦力調大 -->
+  <gazebo reference="finger_left">
+    <collision><surface><friction><ode><mu>2.0</mu><mu2>2.0</mu2></ode></friction></surface></collision>
+  </gazebo>
+  <gazebo reference="finger_right">
+    <collision><surface><friction><ode><mu>2.0</mu><mu2>2.0</mu2></ode></friction></surface></collision>
+  </gazebo>
+
+  <!-- ✋ tool0 = 夾取點：兩根手指中間、指尖往內 1.5 cm（原本在法蘭盤表面，12/26 移到這裡，名字不變）
+       MoveIt、示教器、goto_target 都是對 tool0 規劃，所以「停在方塊上方 5 cm」現在是指尖上方 5 cm -->
+  <joint name="tool0_joint" type="fixed">
+    <parent link="gripper_base"/>
+    <child link="tool0"/>
+    <origin xyz="0 0 0.055" rpy="0 0 0"/>
+  </joint>
   <link name="tool0"/>
+
+  <!-- 📷 手腕鏡頭：裝在夾爪底座側邊（+x），朝手指方向看（跟之後實機的 ESP32-S3 CAM 同一個位置） -->
+  <joint name="wrist_camera_joint" type="fixed">
+    <parent link="gripper_base"/>
+    <child link="wrist_camera_link"/>
+    <origin xyz="0.035 0 0.01" rpy="0 -1.5708 0"/>
+  </joint>
+  <link name="wrist_camera_link">
+    <visual><geometry><box size="0.01 0.03 0.03"/></geometry>
+      <material name="black"><color rgba="0.05 0.05 0.05 1"/></material></visual>
+  </link>
+  <joint name="wrist_camera_optical_joint" type="fixed">
+    <parent link="wrist_camera_link"/>
+    <child link="wrist_camera_optical"/>
+    <origin xyz="0 0 0" rpy="-1.5708 0 -1.5708"/>
+  </joint>
+  <link name="wrist_camera_optical"/>
   
   <!-- 🧠 ros2_control：哪些關節要控制、怎麼控制（命令=位置，回報=位置+速度） -->
   <ros2_control name="GazeboSimSystem" type="system">
@@ -225,6 +324,16 @@
     <joint name="joint6">
       <command_interface name="position"/>
       <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="finger_left_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"><param name="initial_value">0.03</param></state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="finger_right_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"><param name="initial_value">0.03</param></state_interface>
       <state_interface name="velocity"/>
     </joint>
   </ros2_control>
@@ -266,6 +375,22 @@
       <update_rate>10</update_rate>
       <visualize>false</visualize>
       <topic>camera</topic>
+    </sensor>
+  </gazebo>
+
+  <!-- 手腕鏡頭的 Gazebo 感測器：一般彩色鏡頭（實機 ESP32-S3 CAM 也沒有深度） -->
+  <gazebo reference="wrist_camera_link">
+    <sensor name="wrist_camera" type="camera">
+      <camera>
+        <horizontal_fov>1.1</horizontal_fov>
+        <image><width>320</width><height>240</height></image>
+        <clip><near>0.02</near><far>2.0</far></clip>
+        <optical_frame_id>wrist_camera_optical</optical_frame_id>
+      </camera>
+      <always_on>1</always_on>
+      <update_rate>10</update_rate>
+      <visualize>false</visualize>
+      <topic>wrist_camera/image</topic>
     </sensor>
   </gazebo>
 </robot>

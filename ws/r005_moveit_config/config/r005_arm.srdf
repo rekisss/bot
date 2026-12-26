@@ -44,4 +44,15 @@
     <disable_collisions link1="link4" link2="link5" reason="Adjacent"/>
     <disable_collisions link1="link4" link2="link6" reason="Never"/>
     <disable_collisions link1="link5" link2="link6" reason="Adjacent"/>
+    <!-- 12/26 臨時夾爪：相鄰或永遠碰不到的零件不用檢查碰撞 -->
+    <disable_collisions link1="link6" link2="gripper_base" reason="Adjacent"/>
+    <disable_collisions link1="link5" link2="gripper_base" reason="Never"/>
+    <disable_collisions link1="link4" link2="gripper_base" reason="Never"/>
+    <disable_collisions link1="gripper_base" link2="finger_left" reason="Adjacent"/>
+    <disable_collisions link1="gripper_base" link2="finger_right" reason="Adjacent"/>
+    <disable_collisions link1="finger_left" link2="finger_right" reason="Default"/>
+    <disable_collisions link1="link6" link2="finger_left" reason="Never"/>
+    <disable_collisions link1="link6" link2="finger_right" reason="Never"/>
+    <disable_collisions link1="link5" link2="finger_left" reason="Never"/>
+    <disable_collisions link1="link5" link2="finger_right" reason="Never"/>
 </robot>

@@ -39,7 +39,10 @@ def generate_launch_description():
                         '/camera/points@sensor_msgs/msg/PointCloud2[gz.msgs.PointCloudPacked',
                         '/camera/image@sensor_msgs/msg/Image[gz.msgs.Image',
                         '/camera/depth_image@sensor_msgs/msg/Image[gz.msgs.Image',
-                        '/camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo']),
+                        '/camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo',
+                        # 12/26 手腕鏡頭
+                        '/wrist_camera/image@sensor_msgs/msg/Image[gz.msgs.Image',
+                        '/wrist_camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo']),
 
         # 📢 唯一一個 robot_state_publisher：發 /robot_description 和 TF
         Node(package='robot_state_publisher', executable='robot_state_publisher',
@@ -52,7 +55,7 @@ def generate_launch_description():
 
         # 🧠 啟動兩個控制器：回報員 + 執行者
         Node(package='controller_manager', executable='spawner',
-             arguments=['joint_state_broadcaster', 'arm_controller']),
+             arguments=['joint_state_broadcaster', 'arm_controller', 'gripper_controller']),
 
         # 👀 RViz
         Node(package='rviz2', executable='rviz2',
