@@ -153,8 +153,13 @@ const int TEACH_MAX = 10;
 float teachPts[TEACH_MAX][3];
 int teachN = 0, playI = 0, playN = 0;
 // 辨識頁（v7，12/26）：影像是電腦畫好框的，這裡只顯示 + 座標 + 按鈕
-bool  detOk = false;                       // 電腦說「現在有看到物體」
-float detXYZ[3] = {0, 0, 0};               // 物體頂面位置（base_link，mm）
+const int DET_MAX = 8;                     // 12/26 晚：可以同時看到好幾個，用手指點要夾哪一個
+int   detN = 0;                            // 現在看到幾個
+float detXYZ[DET_MAX][3];                  // 每個物體頂面位置（base_link，mm）
+int   detBox[DET_MAX][4];                  // 每個物體在影像上的框（u v w h，像素）
+int   detSel = -1;                         // 選了第幾個（-1 = 還沒選）
+float selXY[2] = {0, 0};                   // 選的那個的 x, y（mm）：下一筆資料進來時用它重新對上
+bool  detOk = false;                       // 有沒有選到、而且還看得到
 const int DET_IMG_Y = 26, DET_ROW = 270, DET_BH = 50;
 const char* jogName[6] = {"X-", "X+", "Y-", "Y+", "Z-", "Z+"};
 
@@ -918,25 +923,34 @@ void drawDetectPage() {
     view.setFont(&fonts::efontTW_16); view.setTextColor(TFT_RED);
     view.drawString("等待辨識影像...", 90, 130);
   }
-  view.setFont(&fonts::efontTW_16);                        // 右邊欄：座標
+  if (detOk) {                                             // 選中的那個：黃色粗框
+    int* b = detBox[detSel];
+    for (int k = 0; k < 3; k++)
+      view.drawRect(b[0] - 2 - k, DET_IMG_Y + b[1] - 2 - k, b[2] + 4 + 2 * k, b[3] + 4 + 2 * k, TFT_YELLOW);
+  }
+  view.setFont(&fonts::efontTW_16);                        // 右邊欄
   view.setTextDatum(top_left);
   int x = 326;
+  view.setTextColor(detN ? TFT_GREEN : TFT_RED);
+  view.drawString(String("看到 ") + detN + " 個", x, 30);
   if (detOk) {
     const char* ax[3] = {"x", "y", "z"};
-    view.setTextColor(TFT_GREEN);
-    view.drawString("看到了", x, 34);
+    view.setTextColor(TFT_YELLOW);
+    view.drawString(String("選第 ") + (detSel + 1) + " 個", x, 54);
     for (int k = 0; k < 3; k++) {
-      view.setTextColor(TFT_LIGHTGREY); view.drawString(ax[k], x, 70 + k * 50);
-      view.setTextColor(TFT_WHITE);     view.drawString(String(detXYZ[k] / 10, 1), x + 14, 70 + k * 50);
-      view.setTextColor(TFT_DARKGREY);  view.drawString("cm", x + 14, 90 + k * 50);
+      view.setTextColor(TFT_LIGHTGREY); view.drawString(ax[k], x, 84 + k * 44);
+      view.setTextColor(TFT_WHITE);     view.drawString(String(detXYZ[detSel][k] / 10, 1), x + 14, 84 + k * 44);
+      view.setTextColor(TFT_DARKGREY);  view.drawString("cm", x + 14, 102 + k * 44);
     }
+  } else if (detN) {
+    view.setTextColor(TFT_YELLOW);
+    view.drawString("點畫面", x, 60);
+    view.drawString("選一個", x, 80);
   } else {
-    view.setTextColor(TFT_RED);
-    view.drawString("沒看到", x, 34);
     view.setTextColor(TFT_DARKGREY);
-    view.drawString("x<17cm", x, 64);
-    view.drawString("別被手", x, 88);
-    view.drawString("臂擋住", x, 108);
+    view.drawString("相機看", x, 60);
+    view.drawString("不到紅", x, 80);
+    view.drawString("色方塊", x, 100);
   }
   drawButton(0,   DET_ROW, 133, DET_BH, "停止", TFT_RED);
   drawButton(133, DET_ROW, 134, DET_BH, "走過去", detOk ? 0x02B5 : 0x2104, detOk ? TFT_WHITE : 0x528A);
@@ -947,10 +961,35 @@ void drawDetectPage() {
   title(t.c_str());
 }
 
+void selectAt(int px, int py) {                            // 點影像：選框框裡、或中心最近的那個
+  int best = -1; long bestD = 45L * 45L;                   // 離中心 45 像素以內才算
+  for (int i = 0; i < detN; i++) {
+    int* b = detBox[i];
+    if (px >= b[0] - 8 && px <= b[0] + b[2] + 8 && py >= b[1] - 8 && py <= b[1] + b[3] + 8) { best = i; break; }
+    long dx = px - (b[0] + b[2] / 2), dy = py - (b[1] + b[3] / 2);
+    if (dx * dx + dy * dy < bestD) { bestD = dx * dx + dy * dy; best = i; }
+  }
+  if (best >= 0) {
+    detSel = best; detOk = true;
+    selXY[0] = detXYZ[best][0]; selXY[1] = detXYZ[best][1];
+    planState = PS_IDLE;                                   // 換目標：舊的規劃不算了
+  }
+}
+
 void detectTouch(int x, int y) {                           // x 已經扣掉左邊欄
-  if (y < DET_ROW) return;
+  if (y < DET_ROW) {
+    if (x < 320 && y >= DET_IMG_Y && y < DET_IMG_Y + 240) selectAt(x, y - DET_IMG_Y);
+    dirty = true;
+    return;
+  }
   if (x < 133)      { sendCmd("C"); planState = PS_IDLE; nG = 0; nPath = 0; }   // 停止 / 取消
-  else if (x < 267) { if (detOk) { sendCmd("K,goto"); planState = PS_PLANNING; } }
+  else if (x < 267) {
+    if (detOk) {
+      char b[48];
+      snprintf(b, sizeof(b), "K,goto,%.0f,%.0f", selXY[0], selXY[1]);         // 告訴電腦選的是哪一個
+      sendCmd(b); planState = PS_PLANNING;
+    }
+  }
   else if (planState == PS_OK) sendCmd("X");                                     // 規劃好了才能執行
   dirty = true;
 }
@@ -1018,9 +1057,26 @@ void handlePacket(char* buf) {
       for (int k = 0; k < 3; k++) teachPts[i][k] = v[1 + i * 3 + k];
   } else if (type == 'V' && n >= 2) {                     // 播放進度
     playI = (int)v[0]; playN = (int)v[1];
-  } else if (type == 'O' && n >= 1) {                     // 辨識結果：O,1,x,y,z（mm）或 O,0
-    detOk = v[0] > 0.5f && n >= 4;
-    if (detOk) for (int k = 0; k < 3; k++) detXYZ[k] = v[1 + k];
+  } else if (type == 'O' && n >= 1) {                     // 辨識結果：O,個數,每個 x y z（mm）u v w h（像素）
+    detN = constrain((int)v[0], 0, DET_MAX);
+    if (n < 1 + detN * 7) detN = (n - 1) / 7;
+    for (int i = 0; i < detN; i++) {
+      for (int k = 0; k < 3; k++) detXYZ[i][k] = v[1 + i * 7 + k];
+      for (int k = 0; k < 4; k++) detBox[i][k] = (int)v[1 + i * 7 + 3 + k];
+    }
+    // 選過的那個：用 x, y 找回來（順序可能變），離 3 cm 以內才算同一個
+    detOk = false;
+    if (detSel >= 0) {
+      int best = -1; float bd = 30;
+      for (int i = 0; i < detN; i++) {
+        float d = hypotf(detXYZ[i][0] - selXY[0], detXYZ[i][1] - selXY[1]);
+        if (d < bd) { bd = d; best = i; }
+      }
+      if (best >= 0) { detSel = best; detOk = true; selXY[0] = detXYZ[best][0]; selXY[1] = detXYZ[best][1]; }
+    }
+    if (!detOk && detN == 1) {                             // 只有一個 → 直接選它
+      detSel = 0; detOk = true; selXY[0] = detXYZ[0][0]; selXY[1] = detXYZ[0][1];
+    }
   } else if (type == 'W') {                               // 規劃路徑；「W,0」→ 清掉
     nPath = min(n / 3, 32);
     for (int i = 0; i < nPath; i++) for (int k = 0; k < 3; k++) pathPts[i][k] = v[i * 3 + k];

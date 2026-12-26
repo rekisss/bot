@@ -38,7 +38,7 @@ import rclpy
 from rclpy.node import Node
 from rclpy.time import Time
 from sensor_msgs.msg import JointState, Image, CompressedImage
-from std_msgs.msg import Float64MultiArray
+from std_msgs.msg import Float64MultiArray, Float32MultiArray
 from tf2_ros import Buffer, TransformListener
 from cv_bridge import CvBridge
 from ament_index_python.packages import get_package_share_directory
@@ -79,6 +79,8 @@ CAM_TOPIC = '/camera/image/compressed'      # 相機影像的 topic（ESP32-CAM 
 CAM_FPS = 6
 CAM_W, CAM_H = 400, 300
 JPEG_QUALITY = 60
+USE_SIM_CAM = True                          # 12/26：相機頁先看 Gazebo 的手腕鏡頭（實體 ESP32-CAM 之後另外做，改 False 換回來）
+SIM_CAM_TOPIC = '/wrist_camera/image'       # Gazebo 手腕鏡頭（沒壓縮的 Image）
 DET_TOPIC = '/locate_object/image/compressed'   # v7 辨識頁：locate_object 畫好框的 Gazebo 相機影像（12/26）
 DET_W, DET_H = 320, 240                     # 辨識頁的影像比較小，右邊留位置放座標
 
@@ -424,7 +426,13 @@ class PendantBridge(Node):
             self.chain, self.meshes = None, {}
 
         self.create_subscription(JointState, '/joint_states', self.on_joints, 10)
-        self.create_subscription(CompressedImage, CAM_TOPIC, self.on_image, 1)
+        if USE_SIM_CAM:
+            self.create_subscription(Image, SIM_CAM_TOPIC, self.on_image, 1)
+        else:
+            self.create_subscription(CompressedImage, CAM_TOPIC, self.on_image, 1)
+        self.objects, self.objects_t = [], 0.0                # locate_object 認到的所有物體（辨識頁點選用）
+        self.goto_args = ()                                   # 「走過去」選的是哪一個（示教器送來的 x, y，mm）
+        self.create_subscription(Float32MultiArray, '/objects_info', self.on_objects, 1)
         self.last_det = None                                  # 辨識頁的影像（畫好框的）
         self.det_page_t = 0.0                                 # 示教器上次說「我在辨識頁」的時間
         self.create_subscription(CompressedImage, DET_TOPIC, self.on_det_image, 1)
@@ -676,8 +684,8 @@ class PendantBridge(Node):
                 self.execute()
             elif cmd[0] == 'C':
                 self.cancel()
-            elif cmd[0] == 'K' and len(cmd) >= 2:          # v7 任務頁的快捷鍵
-                self.task(cmd[1])
+            elif cmd[0] == 'K' and len(cmd) >= 2:          # v7 任務頁的快捷鍵；辨識頁：K,goto,x,y（選的那個，mm）
+                self.task(cmd[1], cmd[2:])
             elif cmd[0] == 'R' and len(cmd) >= 2:          # v7 示教頁
                 self.teach_cmd(cmd[1])
 
@@ -847,6 +855,35 @@ class PendantBridge(Node):
     # =================================================================
     #  v7 任務頁：回原點 / 夾爪朝下預備 / 走到物體（一樣「先規劃、看殘影、按執行才動」）
     # =================================================================
+    def on_objects(self, msg):
+        d = list(msg.data)
+        self.objects = [dict(xyz=tuple(d[i:i + 3]), yaw=d[i + 3], box=tuple(int(v) for v in d[i + 4:i + 8]))
+                        for i in range(0, len(d) - 7, 8)]
+        self.objects_t = time.time()
+
+    def pick_object(self, args):
+        """示教器選的那個（送來 x, y mm）→ 找最新辨識結果裡最近的；沒指定就拿第一個"""
+        if not self.objects or time.time() - self.objects_t > TARGET_MAX_AGE:
+            return None
+        if len(args) >= 2:
+            try:
+                x, y = float(args[0]) / 1000, float(args[1]) / 1000
+            except ValueError:
+                return None
+            o = min(self.objects, key=lambda o: math.hypot(o['xyz'][0] - x, o['xyz'][1] - y))
+            return o if math.hypot(o['xyz'][0] - x, o['xyz'][1] - y) < 0.04 else None
+        return self.objects[0]
+
+    def tool_yaw(self):
+        """tool0 現在的 x 軸在桌面上朝哪（弧度）"""
+        tr = self.lookup(TOOL)
+        if tr is None:
+            return 0.0
+        q = tr.rotation
+        r00 = 1 - 2 * (q.y * q.y + q.z * q.z)
+        r10 = 2 * (q.x * q.y + q.z * q.w)
+        return math.atan2(r10, r00)
+
     def on_target(self, msg):
         self.target = (msg.point.x, msg.point.y, msg.point.z)
         self.target_t = time.time()
@@ -863,9 +900,9 @@ class PendantBridge(Node):
     def goto_poll(self):
         if self.goto_wait is None:
             return
-        if self.target is not None and time.time() - self.target_t < 1.0:
+        if self.objects and time.time() - self.objects_t < 1.0:
             self.goto_wait = None
-            self.task('goto')                              # 有新鮮的位置了 → 規劃
+            self.task('goto', self.goto_args)              # 有新鮮的位置了 → 規劃
         elif time.time() - self.goto_wait > 8.0:
             self.goto_wait = None
             self.get_logger().warn('8 秒內沒辨識到物體：相機看得到嗎？（x < 0.17、沒被手臂擋住）')
@@ -881,18 +918,26 @@ class PendantBridge(Node):
         g.request.goal_constraints = [c]
         return g
 
-    def down_goal(self, xyz):
+    def down_goal(self, xyz, box_yaw=None):
         g = self.make_goal(xyz, False)                     # 位置限制
-        oc = OrientationConstraint()                       # 姿態：夾爪朝下（四元數 x=1, w=0）
+        oc = OrientationConstraint()                       # 姿態：夾爪朝下
         oc.header.frame_id = BASE
         oc.link_name = TOOL
-        oc.orientation = Quaternion(x=1.0, y=0.0, z=0.0, w=0.0)
-        oc.absolute_x_axis_tolerance = oc.absolute_y_axis_tolerance = oc.absolute_z_axis_tolerance = 0.05
+        # 🧠 12/26：以前固定 (x=1, w=0) = 夾爪朝下、而且永遠朝同一個方向 → 每次都要轉手腕（joint6）
+        #    現在：夾爪繞垂直軸轉 θ 的四元數 = Rz(θ) ⊗ Rx(π) = (cos θ/2, sin θ/2, 0, 0)
+        #    θ 要讓手指對準方塊的面：θ ≡ 方塊 yaw（每 90° 一樣）→ 挑離現在最近的那個 → 手腕轉最少
+        th = self.tool_yaw()
+        if box_yaw is not None:
+            k = round((th - box_yaw) / (math.pi / 2))
+            th = box_yaw + k * math.pi / 2
+        oc.orientation = Quaternion(x=math.cos(th / 2), y=math.sin(th / 2), z=0.0, w=0.0)
+        oc.absolute_x_axis_tolerance = oc.absolute_y_axis_tolerance = 0.05
+        oc.absolute_z_axis_tolerance = 0.1
         oc.weight = 1.0
         g.request.goal_constraints[0].orientation_constraints.append(oc)
         return g
 
-    def task(self, name):
+    def task(self, name, args=()):
         if self.exec_handle is not None or self.planning:
             return
         if not self.move_ac.server_is_ready():
@@ -903,15 +948,22 @@ class PendantBridge(Node):
         elif name == 'ready':
             g = self.joint_goal(READY_Q)
         elif name == 'goto':
-            if self.target is None or time.time() - self.target_t > TARGET_MAX_AGE:
+            self.goto_args = tuple(args)
+            o = self.pick_object(args)
+            if o is None and len(args) >= 2:
+                self.get_logger().warn('選的那個物體現在看不到了（被擋住或移走），請重新點選')
+                self.set_status(S_FAIL, -200)
+                return
+            if o is None:
                 self.ensure_locate()                       # 辨識沒開 → 自動開，等它算出位置再規劃
                 self.goto_wait = time.time()
                 self.set_status(S_PLANNING)
                 self.get_logger().info('走到物體：先辨識（最多等 8 秒）...')
                 return
-            x, y, z = self.target
-            g = self.down_goal((x, y, z + ABOVE))
-            self.get_logger().info(f'走到物體：({x:.3f}, {y:.3f}, {z:.3f}) 上方 {ABOVE * 100:.0f} cm')
+            x, y, z = o['xyz']
+            g = self.down_goal((x, y, z + ABOVE), o['yaw'])
+            self.get_logger().info(f'走到物體：({x:.3f}, {y:.3f}, {z:.3f}) 上方 {ABOVE * 100:.0f} cm，'
+                                   f'方塊轉 {math.degrees(o["yaw"]):.0f}°')
         else:
             return
         self.send_plan(g)
@@ -1021,11 +1073,11 @@ class PendantBridge(Node):
     def send_det(self):
         if not self.on_detect():
             return
-        if self.target is not None and time.time() - self.target_t < 1.0:
-            x, y, z = self.target
-            self.tx(f'O,1,{x*1000:.1f},{y*1000:.1f},{z*1000:.1f}')
-        else:
-            self.tx('O,0')
+        objs = self.objects if time.time() - self.objects_t < 1.0 else []
+        vals = []                                           # O,n,每個 7 個：x y z（mm）u v w h（像素）
+        for o in objs[:8]:
+            vals += [f'{v * 1000:.0f}' for v in o['xyz']] + [str(v) for v in o['box']]
+        self.tx('O,' + ','.join([str(len(objs[:8]))] + vals))
 
     def send_image(self):
         if not self.tcp:
@@ -1038,7 +1090,10 @@ class PendantBridge(Node):
             self.last_img = None
         if msg is None:
             return
-        img = cv2.imdecode(np.frombuffer(msg.data, np.uint8), cv2.IMREAD_COLOR)
+        if isinstance(msg, Image):                         # Gazebo 手腕鏡頭：沒壓縮
+            img = self.cvb.imgmsg_to_cv2(msg, 'bgr8')
+        else:
+            img = cv2.imdecode(np.frombuffer(msg.data, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             return
         h, w = img.shape[:2]
