@@ -351,11 +351,14 @@
   </gazebo>
 
 
-  <!-- ===== 步驟 11：固定的深度相機（底座前上方，往下斜看工作區） ===== -->
+  <!-- ===== 步驟 11：固定的深度相機（底座前上方，往下斜看工作區） =====
+       12/26 改：原本 (0.6, 0, 0.8) 俯角 0.6 → 地面只看得到 x < 0.17（大多在底座後面）
+       改成 (0.55, 0, 0.7)、俯角 1.166 = atan2(0.7, 0.55 - 0.25)，正對 x = 0.25 的地面
+       → 看得到 x 約 -0.33 ～ 0.61、y 約 ±0.5，夾爪碰得到的範圍都在裡面 -->
   <joint name="camera_joint" type="fixed">
     <parent link="base_link"/>
     <child link="camera_link"/>
-    <origin xyz="0.6 0 0.8" rpy="0 0.6 3.1416"/>
+    <origin xyz="0.55 0 0.7" rpy="0 1.166 3.1416"/>
   </joint>
   <link name="camera_link">
     <visual><geometry><box size="0.03 0.1 0.03"/></geometry></visual>
