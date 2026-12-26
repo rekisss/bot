@@ -278,14 +278,16 @@
   </joint>
   <link name="tool0"/>
 
-  <!-- 📷 手腕鏡頭：裝在夾爪底座側邊（+x），朝手指方向看（跟之後實機的 ESP32-S3 CAM 同一個位置） -->
+  <!-- 📷 手腕鏡頭：12/26 晚改放在掌心正中央（兩根手指中間），正對手指方向
+       以前裝在側邊 3.5 cm → 畫面中心不是夾爪的位置，要自己換算；現在畫面正中央 = 夾爪正前方
+       代價：手指完全合起來時會擋住鏡頭；實機夾爪掌心要留一個鏡頭孔 -->
   <joint name="wrist_camera_joint" type="fixed">
     <parent link="gripper_base"/>
     <child link="wrist_camera_link"/>
-    <origin xyz="0.035 0 0.01" rpy="0 -1.5708 0"/>
+    <origin xyz="0 0 0.022" rpy="0 -1.5708 0"/>
   </joint>
   <link name="wrist_camera_link">
-    <visual><geometry><box size="0.01 0.03 0.03"/></geometry>
+    <visual><origin xyz="-0.003 0 0"/><geometry><box size="0.004 0.012 0.012"/></geometry>
       <material name="black"><color rgba="0.05 0.05 0.05 1"/></material></visual>
   </link>
   <joint name="wrist_camera_optical_joint" type="fixed">
@@ -389,9 +391,9 @@
   <gazebo reference="wrist_camera_link">
     <sensor name="wrist_camera" type="camera">
       <camera>
-        <horizontal_fov>1.1</horizontal_fov>
+        <horizontal_fov>1.5</horizontal_fov>
         <image><width>320</width><height>240</height></image>
-        <clip><near>0.02</near><far>2.0</far></clip>
+        <clip><near>0.005</near><far>2.0</far></clip>
         <optical_frame_id>wrist_camera_optical</optical_frame_id>
       </camera>
       <always_on>1</always_on>
