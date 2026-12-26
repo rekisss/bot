@@ -100,7 +100,10 @@ S_IDLE, S_PLANNING, S_OK, S_FAIL, S_EXEC, S_DONE, S_EXEC_FAIL, S_NO_MOVEIT = ran
 # v7 任務頁的快捷鍵（12/22）
 ARM_JOINTS = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5', 'joint6']
 HOME_Q = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]                              # 回原點：全部 0（直立）
-READY_Q = [0.0026, -0.2550, -1.4500, 0.0141, -1.4539, -3.1301]       # 夾爪朝下預備（步驟 10 加練的解）
+READY_Q = [0.0026, -0.2550, -1.4500, 0.0141, -1.4539, 0.0115]        # 夾爪朝下預備（步驟 10 加練的解；12/26 joint6 從 -179° 改 0°：
+                                                                     # 兩指夾爪轉 180° 一樣，不用每次多轉半圈，也不會貼著極限）
+DETOUR = 1.5                                # 規劃出來的路比「直接走」長 1.5 倍以上 → 重新規劃，挑最短的
+MAX_REPLAN = 2
 ABOVE = 0.05                                                         # 走到物體：停在頂面上方幾公尺
 TEACH_FILE = os.path.expanduser('~/pendant/teach_points.json')       # 示教點存這裡（重開還在）
 TEACH_MAX = 10
@@ -314,6 +317,37 @@ class Chain:
 
         return {l: get(l) for l in LINKS}
 
+    def ik(self, seed, p_goal, R_goal, names, iters=40):
+        """🧠 數值 IK：從 seed 出發一步一步靠近，所以會停在「離 seed 最近」的那個解。走不到回傳 None"""
+        info = {j['name']: (child, j) for child, j in self.joints.items()}
+        lo = np.array([info[n][1]['lo'] for n in names]) + 0.03
+        hi = np.array([info[n][1]['hi'] for n in names]) - 0.03
+        q = np.clip(np.array(seed, float), lo, hi)
+        for _ in range(iters):
+            T = self.fk(dict(zip(names, q)))
+            p, R = T[TOOL][:3, 3], T[TOOL][:3, :3]
+            E = R_goal @ R.T
+            v = np.array([E[2, 1] - E[1, 2], E[0, 2] - E[2, 0], E[1, 0] - E[0, 1]]) / 2
+            c = (np.trace(E) - 1) / 2
+            ang = math.atan2(np.linalg.norm(v), c)
+            if np.linalg.norm(v) > 1e-9:
+                v = v / np.linalg.norm(v) * ang
+            elif c < 0:
+                v = np.array([0, 0, math.pi])              # 剛好差 180°：隨便挑一個方向開始轉
+            dp = p_goal - p
+            if np.linalg.norm(dp) < 5e-4 and ang < 2e-3:
+                return q
+            J = []
+            for n in names:                                # Jacobian：移動 = 軸 × (末端 − 關節位置)，轉動 = 軸
+                child, j = info[n]
+                a = T[child][:3, :3] @ np.array(j['axis'], float)
+                J.append(np.concatenate([np.cross(a, p - T[child][:3, 3]), 0.2 * a]))
+            J = np.array(J).T
+            e = np.concatenate([dp, 0.2 * v])
+            dq = J.T @ np.linalg.solve(J @ J.T + 1e-5 * np.eye(6), e)
+            q = np.clip(q + np.clip(dq, -0.4, 0.4), lo, hi)
+        return None
+
     def limits_deg(self, joint_names):
         out = []
         for name in joint_names:
@@ -438,6 +472,7 @@ class PendantBridge(Node):
         self.create_subscription(CompressedImage, DET_TOPIC, self.on_det_image, 1)
         self.create_timer(0.2, self.send_det)                 # 辨識頁的座標 5 Hz
         self.create_subscription(Float64MultiArray, '/pendant/ghost', self.on_ghost_test, 10)
+        self.alts, self.best, self.replans = [], None, 0      # 備用目標、目前最短的規劃、為了縮短重規劃幾次
         self.last_goal, self.retried = None, False            # 規劃失敗時重試用
         self.target, self.target_t = None, 0.0                # locate_object 算出的物體位置（任務頁「走到物體」用）
         self.locate_proc = None                               # 「走到物體」時自動開的 locate_object
@@ -760,6 +795,23 @@ class PendantBridge(Node):
         if not ok and keep:                                # 保持姿態搆不到 → 放寬姿態再試一次
             self.start_plan(xyz, False)
             return
+        if xyz is None and ok:                             # 路太繞 → 再規劃，留最短的
+            plan = res.planned_trajectory
+            length, direct = self.path_len(plan)
+            if self.best is None or length < self.best[0]:
+                self.best = (length, plan)
+            if length > DETOUR * direct + 0.2 and self.replans < MAX_REPLAN:
+                self.replans += 1
+                self.get_logger().info(f'路有點繞（{length / max(direct, 1e-3):.1f} 倍）→ 重新規劃第 {self.replans} 次')
+                self.send_plan(self.last_goal, retry=self.retried, alts=self.alts, again=True)
+                return
+        if xyz is None and self.best is not None:          # 用留下來最短的（重規劃失敗也有得用）
+            ok = True
+            res.planned_trajectory = self.best[1]
+        if not ok and xyz is None and self.alts:           # 最近的姿勢撞到東西 → 換下一個近的
+            self.get_logger().info(f'這個姿勢不行（{res.error_code.val}）→ 換下一個')
+            self.send_plan(self.alts[0], alts=self.alts[1:])
+            return
         if not ok and xyz is None and not self.retried and self.last_goal is not None:
             # 常見：手臂剛停在物體旁邊，OctoMap 把手臂（或移動中留下的殘影）當成障礙物 → 起點就「撞到」
             # → 清掉 OctoMap，等相機重建 1.5 秒（重建時會扣掉手臂），同一個目標再試一次
@@ -918,6 +970,31 @@ class PendantBridge(Node):
         g.request.goal_constraints = [c]
         return g
 
+    def nearest_down(self, xyz, box_yaw):
+        """夾爪朝下夾這個方塊的所有關節解，離現在的姿勢最近的排前面。
+        🧠 同一個位置有很多種手臂姿勢：手指對方塊有 4 個方向（正方形）× 手腕可以翻面。
+           以前只給 MoveIt「末端要到哪」，它隨機挑一種 → 有時候挑到很遠的，就繞一大圈"""
+        if self.chain is None or not all(j in self.pos for j in ARM_JOINTS):
+            return []
+        now = np.array([self.pos[j] for j in ARM_JOINTS])
+        x, y, _z = xyz
+        base = np.array(READY_Q)
+        base[0] = math.atan2(y, x)                         # 底座轉向方塊的標準姿勢
+        flip = base.copy()
+        flip[3] += math.pi if flip[3] < 0 else -math.pi    # 手腕翻面：joint4 轉 180°、joint5 反號
+        flip[4] = -flip[4]
+        sols = []
+        for k in range(4):
+            th = box_yaw + k * math.pi / 2
+            c, s_ = math.cos(th), math.sin(th)
+            R = np.array([[c, s_, 0], [s_, -c, 0], [0, 0, -1.0]])        # Rz(θ) · Rx(π)
+            for seed in (now, base, flip):
+                q = self.chain.ik(seed, np.array(xyz, float), R, ARM_JOINTS)
+                if q is not None and not any(np.max(np.abs(q - o)) < 0.05 for o in sols):
+                    sols.append(q)
+        # 花的時間主要看轉最多的那個關節，其他關節也算一點
+        return sorted(sols, key=lambda q: np.max(np.abs(q - now)) + 0.2 * np.sum(np.abs(q - now)))
+
     def down_goal(self, xyz, box_yaw=None):
         g = self.make_goal(xyz, False)                     # 位置限制
         oc = OrientationConstraint()                       # 姿態：夾爪朝下
@@ -961,15 +1038,33 @@ class PendantBridge(Node):
                 self.get_logger().info('走到物體：先辨識（最多等 8 秒）...')
                 return
             x, y, z = o['xyz']
-            g = self.down_goal((x, y, z + ABOVE), o['yaw'])
+            above = (x, y, z + ABOVE)
+            sols = self.nearest_down(above, o['yaw'])
+            # 先試最近的 3 個解；都撞到東西，才退回舊做法（讓 MoveIt 自己找）
+            goals = [self.joint_goal(q) for q in sols[:3]] + [self.down_goal(above, o['yaw'])]
+            if sols:
+                turn = np.degrees(np.max(np.abs(sols[0] - np.array([self.pos[j] for j in ARM_JOINTS]))))
+                self.get_logger().info(f'找到 {len(sols)} 種手臂姿勢，選最近的（最多轉 {turn:.0f}° 的關節）')
             self.get_logger().info(f'走到物體：({x:.3f}, {y:.3f}, {z:.3f}) 上方 {ABOVE * 100:.0f} cm，'
                                    f'方塊轉 {math.degrees(o["yaw"]):.0f}°')
+            self.send_plan(goals[0], alts=goals[1:])
+            return
         else:
             return
         self.send_plan(g)
 
-    def send_plan(self, g, retry=False):
-        self.last_goal, self.retried = g, retry
+    @staticmethod
+    def path_len(traj):
+        """(走的路有多長, 直接走有多長)：每一步取轉最多的關節，單位 rad"""
+        q = np.array([p.positions for p in traj.joint_trajectory.points])
+        if len(q) < 2:
+            return 0.0, 0.0
+        return float(np.abs(np.diff(q, axis=0)).max(axis=1).sum()), float(np.abs(q[-1] - q[0]).max())
+
+    def send_plan(self, g, retry=False, alts=(), again=False):
+        self.last_goal, self.retried, self.alts = g, retry, list(alts)
+        if not again:                                      # 新的目標：之前留的最短路徑不算了
+            self.best, self.replans = None, 0
         self.pending, self.plan = None, None
         self.seq += 1
         self.planning = True
