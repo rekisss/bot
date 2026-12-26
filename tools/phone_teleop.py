@@ -5,7 +5,7 @@
   安裝：/usr/bin/python3 -m pip install --user --break-system-packages --no-deps hebi-py
   app 裡 Family 設 HEBI、Name 設 mobileIO，允許相機和區域網路；不用填 IP，同一個 Wi-Fi 會自己找到
 操作（手機 = 手臂的最後一節）
-  手機放平、螢幕朝上、頂端朝手臂前方 → 按住 B1 = 連上（第一次按會記住「前方」是哪邊）
+  手機橫拿放平、螢幕朝上、動態島在左邊，人面向手臂的前方 → 按住 B1 = 連上（第一次按會記住「前方」是哪邊）
   手機往左移 10 cm，夾爪就往左移 10 cm；手機背面朝哪，夾爪就朝哪
   放開 B1 = 停住。手機可以移回順手的地方，再按住繼續（像滑鼠拿起來重放）
   按住 B2 = 夾爪慢慢轉回朝下，並重新記住「前方」（亂掉時用，手機要放平）
@@ -20,6 +20,7 @@
   --no-window  不要開對照視窗
   --here       不要先走到起始姿勢，從現在的姿勢開始
   --no-touch   沒有觸控資料時用：收到資料就一直同步（沒有致能鍵，小心）
+  --ip 192.168.1.121   自動找不到手機時，直接指定手機的 IP
   --zigsim     改用 ZIG SIM
   --invert     轉的方向整個相反時加這個
   --scale 1.5  移動倍率（預設 1 = 手機移 10 cm、夾爪移 10 cm）
@@ -229,10 +230,11 @@ def level_frame(R):
 
 class HebiPhone:
     """HEBI Mobile I/O：ARKit 的位置＋角度、按鈕 B1/B2、滑桿 A3（讀法參考 LeRobot 的 teleop_phone.py）"""
-    hint = '手機放平、頂端朝前，按住 B1 = 連上'
+    hint = '手機橫拿放平、動態島在左，按住 B1 = 連上'
     OFFSET = np.array([0.0, -0.02, 0.04])               # 鏡頭離手機中心多遠（LeRobot 用的值，iPhone 14 Pro 量的）
 
-    def __init__(self):
+    def __init__(self, ip=None):
+        self.ip = ip
         try:
             import hebi
         except ImportError:
@@ -247,12 +249,52 @@ class HebiPhone:
         import threading
         threading.Thread(target=self.loop, daemon=True).start()
 
+    @staticmethod
+    def my_ips():
+        import subprocess
+        try:
+            out = subprocess.run(['hostname', '-I'], capture_output=True, text=True).stdout.split()
+        except OSError:
+            out = []
+        return [i for i in out if i.startswith(('192.168.', '10.')) or i.startswith('172.') and not i.startswith('172.17.')]
+
+    def find(self):
+        """找手機。廣播常被 WSL 或路由器擋住 → 不行就把同一個網段的 IP 一個一個問"""
+        mine = self.my_ips()
+        nets = sorted({i.rsplit('.', 1)[0] for i in mine})
+        ways = [('直接問 ' + self.ip, [self.ip], 4)] if self.ip else \
+            [('廣播', [n + '.255' for n in nets], 4), ('逐一問同網段 254 個 IP', [f'{n}.{k}' for n in nets[:2] for k in range(1, 255) if f'{n}.{k}' not in mine], 8)]
+        for how, addrs, secs in ways:
+            if not addrs:
+                continue
+            print(f'找手機：{how}（電腦 IP：{" ".join(mine) or "?"}）', flush=True)
+            look = self.hebi.Lookup(addrs)              # 重複呼叫會共用同一個，所以要 reset 才會換位址
+            look.reset(addrs)
+            look.lookup_frequency = 2.0
+            end = time.time() + secs
+            while time.time() < end:
+                time.sleep(0.5)
+                seen = [(e.family, e.name) for e in look.entrylist]
+                if seen:                                # 名稱沒照設也認：優先 HEBI/mobileIO，不然拿第一個
+                    pick = next((x for x in seen if x[1].lower() == 'mobileio'), seen[0])
+                    print(f'看到裝置：{seen} → 用 {pick}', flush=True)
+                    g = look.get_group_from_names([pick[0]], [pick[1]], 2000)
+                    if g is not None:
+                        return g
+        self.tries = getattr(self, 'tries', 0) + 1
+        if self.tries == 1:
+            print("""還沒找到，檢查手機：
+  1. HEBI Mobile I/O 開著、停在有 B1 按鈕的畫面，螢幕沒鎖
+  2. iPhone 設定 → 隱私權與安全性 → 區域網路 → HEBI Mobile I/O 打開（改完把 app 整個關掉重開）
+  3. iPhone 設定 → Wi-Fi → 點網路右邊的 (i) → 看「IP 位址」，前三段要跟上面的電腦 IP 一樣；VPN、iCloud 私密轉送先關掉
+  4. 知道手機 IP 就直接指定：/usr/bin/python3 ~/bot/tools/phone_teleop.py --ip 192.168.1.XXX""", flush=True)
+        return None
+
     def loop(self):                                     # 收資料會等待，放背景才不會卡住控制
-        look = self.hebi.Lookup()
         while True:
-            time.sleep(2.0)
-            group = look.get_group_from_names(['HEBI'], ['mobileIO'])
+            group = self.find()
             if group is None:
+                time.sleep(1.0)
                 continue
             print('找到手機：HEBI Mobile I/O', flush=True)
             fb, miss = self.hebi.GroupFeedback(group.size), 0
@@ -282,7 +324,11 @@ class HebiPhone:
         self.flat = abs(acc[2]) / g > 0.75 if np.isfinite(g) and g > 0.1 else True     # 41° 以內；沒資料就不檢查
         self.state = None
         q = np.array([q[1], q[2], q[3], q[0]]) / np.linalg.norm(q)          # HEBI 是 w x y z → x y z w
-        self.new = q, p - quat_R(q) @ self.OFFSET, 3 if b2 else 1 if b1 else 0, a3
+        p = p - quat_R(q) @ self.OFFSET
+        # 🧠 app 是橫的（動態島在左邊）：橫拿時的「右、前」是手機本身的「-y、+x」→ 右乘「繞 z 轉 -90°」
+        x, y, z, w = q
+        q = np.array([x - y, x + y, z - w, z + w]) * math.sqrt(0.5)
+        self.new = q, p, 3 if b2 else 1 if b1 else 0, a3
 
     def poll(self):
         new, self.new = self.new, None                  # 一次拿走一整筆，角度和位置才會是同一刻的
@@ -296,7 +342,7 @@ class HebiPhone:
             if self.flat:
                 self.Rcal = level_frame(R)
             elif self.Rcal is None:
-                self.state, fingers = '第一次按 B1 要把手機放平、螢幕朝上', 0
+                self.state, fingers = '第一次按 B1 要把手機放平（像放在桌上）', 0
         self.touch = [np.zeros(2)] * fingers
 
 
@@ -553,6 +599,7 @@ def main():
     ap.add_argument('--here', action='store_true')
     ap.add_argument('--no-touch', action='store_true')
     ap.add_argument('--zigsim', action='store_true')
+    ap.add_argument('--ip', help='手機的 IP（自動找不到時用）')
     ap.add_argument('--invert', action='store_true')
     ap.add_argument('--flip-y', action='store_true', help='手指往上拖、鏡頭卻往下時加這個')
     ap.add_argument('--scale', type=float, default=1.0)
@@ -565,7 +612,7 @@ def main():
     from std_msgs.msg import Float32MultiArray
     from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
-    arm, ph = Arm(URDF), Phone() if a.zigsim or a.no_touch else HebiPhone()
+    arm, ph = Arm(URDF), Phone() if a.zigsim or a.no_touch else HebiPhone(a.ip)
     tele = Teleop(arm, a)
     rclpy.init()
     node = Node('phone_teleop')
