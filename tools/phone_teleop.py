@@ -1,26 +1,29 @@
 #!/usr/bin/env python3
 """手機遙控：手機怎麼動，Gazebo 的 r005 手腕鏡頭就怎麼動（12/26）
 
-手機（ZIG SIM，UDP + JSON，port 50000）：打開 Quaternion 和 2D Touch，頻率 30 或 60
-電腦：Gazebo + MoveIt 開著 → python3 phone_teleop.py
+預設用 iPhone 的 HEBI Mobile I/O（免費，LeRobot 的手機遙控也是用它）：知道手機「轉多少」和「移到哪」
+  安裝：/usr/bin/python3 -m pip install --user --break-system-packages --no-deps hebi-py
+  app 裡 Family 設 HEBI、Name 設 mobileIO，允許相機和區域網路；不用填 IP，同一個 Wi-Fi 會自己找到
+操作（手機 = 手臂的最後一節）
+  手機放平、螢幕朝上、頂端朝手臂前方 → 按住 B1 = 連上（第一次按會記住「前方」是哪邊）
+  手機往左移 10 cm，夾爪就往左移 10 cm；手機背面朝哪，夾爪就朝哪
+  放開 B1 = 停住。手機可以移回順手的地方，再按住繼續（像滑鼠拿起來重放）
+  按住 B2 = 夾爪慢慢轉回朝下，並重新記住「前方」（亂掉時用，手機要放平）
+  A3 滑桿 = 夾爪：往上推打開、往下拉合起來
+  走不到的地方就不動，等手機回到走得到的地方再繼續
 
-操作（12/26 第三版，作者的想法：像 LeRobot 的主從手臂，手機 = 手臂的最後一節）
-  手機背面朝哪，夾爪就朝哪。手機平放（背面朝下、頂端朝前）= 夾爪朝下，這是基準
-  一指按住 = 連上。手機轉多少，夾爪就轉多少（1:1，以手腕為支點）
-             同時手指滑 → 夾爪往畫面的上下左右移
-  兩指按住 = 方向鎖住，往上滑 → 夾爪往它朝的方向伸出去，往下滑 → 縮回來
-  三指按住 = 夾爪慢慢轉回朝下（亂掉的時候用；手機也放平再重新按）
-  放開     = 停住。按下的那一刻，手機現在的角度 = 夾爪現在的角度，不會跳
-  走不到的地方就不動，等手機回到走得到的角度再繼續
+舊的 ZIG SIM 免費版（加 --zigsim）：只有角度、沒有位置，手機平移時手臂不會動
+  UDP + JSON，port 50000，打開 Quaternion 和 2D Touch
+  一指按住 = 連上、滑動 = 上下左右移；兩指上下滑 = 前後；三指 = 轉回朝下
 
 參數
   --no-window  不要開對照視窗
   --here       不要先走到起始姿勢，從現在的姿勢開始
   --no-touch   沒有觸控資料時用：收到資料就一直同步（沒有致能鍵，小心）
-  --arkit      ZIG SIM PRO：用 ARKit 的位置，手機真的移動多少、鏡頭就移動多少（還沒實測）
+  --zigsim     改用 ZIG SIM
   --invert     轉的方向整個相反時加這個
-  --scale 1.5  手指滑動的移動倍率（預設 1）
-  --speed 1.5  整體速度倍率（預設 1，覺得慢再加）
+  --scale 1.5  移動倍率（預設 1 = 手機移 10 cm、夾爪移 10 cm）
+  --speed 1.5  整體速度倍率（預設 1.6，太快就調小）
 
 ⚠️ 只給模擬用：直接送關節命令，不經過 MoveIt，所以不會避開障礙物。
    有做的保護：致能鍵、關節限速、關節極限、不會壓到地面、手機斷線就停
@@ -161,11 +164,14 @@ def xyz(v, n):
 
 
 class Phone:
-    def __init__(self, port=PORT, arkit=False):
+    hint = '手指按住手機螢幕 = 開始同步（按了沒反應：ZIG SIM 要打開 2D Touch）'
+    grip = 0.0
+    Rcal = None
+
+    def __init__(self, port=PORT):
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.s.bind(('0.0.0.0', port))
         self.s.setblocking(False)
-        self.arkit = arkit
         self.t = 0.0                                    # 上次收到的時間
         self.n = 0
         self.q = self.pos = None
@@ -190,12 +196,10 @@ class Phone:
             self.parse(d)
 
     def parse(self, d):
-        ark = d.get('arkit') or {}
-        q = xyz(ark.get('rotation') if self.arkit else d.get('quaternion'), 4)
+        q = xyz(d.get('quaternion'), 4)
         if q is None or np.linalg.norm(q) < 0.5:        # 沒有、或全 0（剛開始那筆）
             return
         self.q = q / np.linalg.norm(q)
-        self.pos = xyz(ark.get('position'), 3) if self.arkit else None
         self.t = time.time()
         self.n += 1
         self.touch = []
@@ -209,6 +213,91 @@ class Phone:
                             self.touch_seen = True
                             print(f'第一筆觸控資料：{k} = {v}', flush=True)
                         self.touch.append(p)
+
+
+def level_frame(R):
+    """手機放平時的姿態 R → 「水平」的參考座標（x 右、y 前、z 上）。
+    🧠 ARKit 的世界座標有一根軸剛好對齊重力，所以手機放得有點歪也沒關係：
+       找最接近螢幕朝向的那根軸當「上」，再把手機頂端的方向壓到水平面當「前」"""
+    k = int(np.argmax(np.abs(R[:, 2])))
+    up = np.zeros(3)
+    up[k] = np.sign(R[k, 2])
+    fwd = R[:, 1] - up * (R[:, 1] @ up)
+    fwd /= np.linalg.norm(fwd)
+    return np.column_stack([np.cross(fwd, up), fwd, up])
+
+
+class HebiPhone:
+    """HEBI Mobile I/O：ARKit 的位置＋角度、按鈕 B1/B2、滑桿 A3（讀法參考 LeRobot 的 teleop_phone.py）"""
+    hint = '手機放平、頂端朝前，按住 B1 = 連上'
+    OFFSET = np.array([0.0, -0.02, 0.04])               # 鏡頭離手機中心多遠（LeRobot 用的值，iPhone 14 Pro 量的）
+
+    def __init__(self):
+        try:
+            import hebi
+        except ImportError:
+            raise SystemExit('還沒裝 hebi-py：/usr/bin/python3 -m pip install --user --break-system-packages --no-deps hebi-py')
+        self.hebi = hebi
+        self.t, self.n, self.q, self.pos, self.touch, self.grip = 0.0, 0, None, None, [], 0.0
+        self.has_touch = True
+        self.Rcal = None                                # 「前方」是哪邊（第一次按 B1、或按 B2 時記住）
+        self.seen = {}                                  # 按鈕、滑桿：每個封包只帶一部分，要記住上次的值
+        self.state = '找手機中：打開 HEBI Mobile I/O（Family = HEBI、Name = mobileIO、同一個 Wi-Fi）'
+        self.new, self.flat = None, True
+        import threading
+        threading.Thread(target=self.loop, daemon=True).start()
+
+    def loop(self):                                     # 收資料會等待，放背景才不會卡住控制
+        look = self.hebi.Lookup()
+        while True:
+            time.sleep(2.0)
+            group = look.get_group_from_names(['HEBI'], ['mobileIO'])
+            if group is None:
+                continue
+            print('找到手機：HEBI Mobile I/O', flush=True)
+            fb, miss = self.hebi.GroupFeedback(group.size), 0
+            while miss < 10:                            # 連續收不到 → 重新找
+                f = group.get_next_feedback(reuse_fbk=fb)
+                miss = miss + 1 if f is None else 0
+                if f is not None:
+                    self.read(f[0])
+            print('手機斷線，重新尋找', flush=True)
+
+    def pin(self, name, has, get, ch):
+        now = time.time()
+        if has(ch):
+            self.seen[name] = float(get(ch)), now
+        v, t = self.seen.get(name, (0.0, 0.0))
+        return v if now - t < 0.5 else 0.0              # 太久沒更新 → 當成放開（安全）
+
+    def read(self, f):
+        b1, b2 = (self.pin(f'b{c}', f.io.b.has_int, f.io.b.get_int, c) > 0.5 for c in (1, 2))
+        a3 = self.pin('a3', f.io.a.has_float, f.io.a.get_float, 3)
+        q, p = np.array(f.ar_orientation, float), np.array(f.ar_position, float)
+        if not (np.isfinite(q).all() and np.isfinite(p).all() and abs(np.linalg.norm(q) - 1) < 0.1):
+            self.state = '手機有連上，但還沒有位置：允許 app 用相機，拿著手機慢慢晃一下'
+            return
+        acc = np.array(f.accelerometer, float)          # 靜止時加速度計量到的就是重力 → 知道手機有沒有放平
+        g = np.linalg.norm(acc)
+        self.flat = abs(acc[2]) / g > 0.75 if np.isfinite(g) and g > 0.1 else True     # 41° 以內；沒資料就不檢查
+        self.state = None
+        q = np.array([q[1], q[2], q[3], q[0]]) / np.linalg.norm(q)          # HEBI 是 w x y z → x y z w
+        self.new = q, p - quat_R(q) @ self.OFFSET, 3 if b2 else 1 if b1 else 0, a3
+
+    def poll(self):
+        new, self.new = self.new, None                  # 一次拿走一整筆，角度和位置才會是同一刻的
+        if new is None:
+            return
+        self.q, self.pos, fingers, a3 = new
+        self.grip = a3 if abs(a3) > 0.15 else 0.0
+        self.t, self.n = time.time(), self.n + 1
+        if fingers and (self.Rcal is None or fingers == 3):
+            R = quat_R(self.q)
+            if self.flat:
+                self.Rcal = level_frame(R)
+            elif self.Rcal is None:
+                self.state, fingers = '第一次按 B1 要把手機放平、螢幕朝上', 0
+        self.touch = [np.zeros(2)] * fingers
 
 
 # ---------------------------------------------------------------- 遙控
@@ -237,6 +326,7 @@ class Teleop:
         self.Rq0, self.pos0 = quat_R(ph.q), ph.pos
         self.t0 = np.mean(ph.touch, axis=0) if ph.touch else None
         self.r_f, self.m_f = np.zeros(3), np.zeros(2)
+        self.p_f = np.zeros(3)
         self.w_ok, self.R_ok = self.w0.copy(), self.R0.copy()      # 最後一個走得到的目標
 
     def step(self, ph, q_now, dt):
@@ -257,7 +347,7 @@ class Teleop:
         want = fresh and n > 0
         if not want:
             was, self.on = self.on, False
-            self.msg = '手機沒資料' if not fresh else '手指按住手機螢幕 = 開始同步' + ('' if ph.has_touch else '（按了沒反應：ZIG SIM 要打開 2D Touch）')
+            self.msg = getattr(ph, 'state', None) or ('手機沒資料' if not fresh else ph.hint)
             return self.q if was else None              # 放開的那一刻：停在現在的位置
         if not self.on or n != self.fingers:            # 剛按下、或手指數量變了 → 重新歸零，不會跳
             if not self.on:
@@ -291,8 +381,11 @@ class Teleop:
             dy = -dy
         move = {1: [dx * SLIDE[0], -dy * SLIDE[1], 0], 2: [0, 0, dy * PUSH]}.get(n, [0, 0, 0])   # 鏡頭座標：右、下、前
         w = self.w_ok + R @ np.array(move)
-        if ph.pos is not None and self.pos0 is not None:           # ZIG SIM PRO：手機真的移動多少就多少
-            w = self.w0 + self.R0 @ PHONE_TO_CAM @ self.Rq0.T @ (ph.pos - self.pos0) * self.a.scale
+        if ph.pos is not None and self.pos0 is not None and ph.Rcal is not None and n < 3:
+            # 🧠 手機移動多少（換到水平座標：x 右、y 前、z 上）→ 手臂座標（x 前、y 左、z 上）
+            d = ph.Rcal.T @ (ph.pos - self.pos0)
+            self.p_f += SMOOTH * (np.array([d[1], -d[0], d[2]]) * self.a.scale - self.p_f)
+            w = self.w0 + self.p_f
 
         # ③ 走得到才走。走不到 → 只轉、只移，再不行就停在原地
         edge = True
@@ -417,7 +510,7 @@ class Window:
         if tele.going:
             return '先走到起始姿勢，等一下...', 'moving to start...'
         if not tele.on:
-            return '手機放平、頂端朝前，一指按住 = 連上', 'phone flat, hold with 1 finger'
+            return tele.msg.split('（')[0], 'phone flat, hold B1 / 1 finger'
         zh, en = {1: ('已連上', 'LINKED'), 2: ('兩指：前後', 'PUSH/PULL')}.get(tele.fingers, ('三指：轉回朝下', 'LEVEL'))
         if cam is not None:
             tilt = math.degrees(math.acos(np.clip(-cam[1][2, 2], -1, 1)))
@@ -459,11 +552,11 @@ def main():
     ap.add_argument('--no-window', action='store_true')
     ap.add_argument('--here', action='store_true')
     ap.add_argument('--no-touch', action='store_true')
-    ap.add_argument('--arkit', action='store_true')
+    ap.add_argument('--zigsim', action='store_true')
     ap.add_argument('--invert', action='store_true')
     ap.add_argument('--flip-y', action='store_true', help='手指往上拖、鏡頭卻往下時加這個')
     ap.add_argument('--scale', type=float, default=1.0)
-    ap.add_argument('--speed', type=float, default=1.0)
+    ap.add_argument('--speed', type=float, default=1.6)
     a = ap.parse_args()
 
     import rclpy
@@ -472,13 +565,29 @@ def main():
     from std_msgs.msg import Float32MultiArray
     from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
-    arm, ph = Arm(URDF), Phone(arkit=a.arkit)
+    arm, ph = Arm(URDF), Phone() if a.zigsim or a.no_touch else HebiPhone()
     tele = Teleop(arm, a)
     rclpy.init()
     node = Node('phone_teleop')
     now = {}
     node.create_subscription(JointState, '/joint_states', lambda m: now.update(zip(m.name, m.position)), 10)
     pub = node.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 1)
+    grip_pub = node.create_publisher(JointTrajectory, '/gripper_controller/joint_trajectory', 1)
+    grip = {'cmd': None}
+
+    def move_grip(speed, dt):
+        """A3 滑桿推越多、夾爪開合越快；0 = 合起來、0.03 = 打開"""
+        if not speed or 'finger_left_joint' not in now:
+            grip['cmd'] = None
+            return
+        if grip['cmd'] is None:
+            grip['cmd'] = now['finger_left_joint']
+        grip['cmd'] = float(np.clip(grip['cmd'] + speed * 0.04 * dt, 0.0, 0.03))
+        m = JointTrajectory(joint_names=['finger_left_joint', 'finger_right_joint'])
+        m.points = [JointTrajectoryPoint(positions=[grip['cmd']] * 2)]
+        m.points[0].time_from_start.nanosec = 50_000_000
+        grip_pub.publish(m)
+
     last = {'t': time.time(), 'print': time.time(), 'n': 0}
 
     def tick():
@@ -489,6 +598,7 @@ def main():
             tele.msg = '等 /joint_states（Gazebo 開了嗎？）'
         else:
             q = tele.step(ph, np.array([now[j] for j in JOINTS]), dt)
+            move_grip(ph.grip if t - ph.t < STALE else 0.0, dt)
             if q is not None:
                 m = JointTrajectory(joint_names=JOINTS)
                 pt = JointTrajectoryPoint(positions=[float(v) for v in q])
@@ -518,7 +628,7 @@ def main():
         node.create_subscription(Float32MultiArray, '/objects_info', on_boxes, 1)      # 有開「辨識」才有方塊
         node.create_timer(1 / 12, show)
         gazebo_view_from_behind()
-    print(f'等手機資料（port {PORT}）...  Ctrl+C 結束')
+    print('等手機資料...  Ctrl+C 結束')
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

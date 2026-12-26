@@ -80,7 +80,9 @@ def command_for(key, args):
     if key == 'view_wrist':
         return WS + 'ros2 run rqt_image_view rqt_image_view /wrist_camera/image'
     if key == 'phone':                            # 12/26：手機當手腕鏡頭（說明在 tools/phone_teleop.py 最上面）
-        return WS + 'echo "電腦 IP：$(hostname -I)（ZIG SIM 填 192.168 開頭那個，port 50000）" && python3 ~/bot/tools/phone_teleop.py'
+        return WS + ('(/usr/bin/python3 -c "import hebi" 2>/dev/null || { echo "第一次用，安裝 hebi-py..."; '
+                     '/usr/bin/python3 -m pip install --user --break-system-packages --no-deps hebi-py; }) && '
+                     '/usr/bin/python3 ~/bot/tools/phone_teleop.py')
     if key == 'view_det':
         return WS + 'python3 ~/bot/tools/view_compressed.py /locate_object/image/compressed'
     if key == 'locate':
@@ -310,15 +312,6 @@ def broadcast_addrs():
     return addrs
 
 
-def my_ip():
-    """這台電腦在 Wi-Fi 上的 IP（手機要填的那個）"""
-    try:
-        ips = subprocess.run(['hostname', '-I'], capture_output=True, text=True).stdout.split()
-    except FileNotFoundError:
-        ips = []
-    return next((i for i in ips if i.startswith('192.168.')), '找不到 192.168 開頭的')
-
-
 def sim_running():
     if not shutil.which('tmux'):
         return False
@@ -468,9 +461,9 @@ def gui():
     f = group('④ 模擬鏡頭', 0, right)
     btn(f, '環境相機畫面', 'view_sim', 0, 0)
     btn(f, '手腕鏡頭畫面', 'view_wrist', 0, 1)
-    btn(f, '手機遙控鏡頭', 'phone', 1, 0)
+    btn(f, '手機遙控手臂', 'phone', 1, 0)
     btn(f, '點雲 hz', 'hz', 1, 1, lambda: ['/camera/points'])
-    ttk.Label(f, text=f'手機 ZIG SIM 填：IP {my_ip()}　Port 50000').grid(row=2, column=0, columnspan=2, padx=6, sticky='w')
+    ttk.Label(f, text='手機開 HEBI Mobile I/O，放平後按住 B1（不用填 IP）').grid(row=2, column=0, columnspan=2, padx=6, sticky='w')
 
     f = group('⑤ ESP32 鏡頭（實體，步驟 16）', 1, right)
     ttk.Label(f, text='IP（空白 = 自動找）').grid(row=0, column=0, sticky='w', padx=6)

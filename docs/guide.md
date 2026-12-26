@@ -63,7 +63,7 @@
 >
 > 示教器 v7.2 的「控制」頁也能按這些按鈕（控制台視窗要開著）：控制台每秒廣播自己的位址，示教器回傳按鈕名稱，名稱對應表是 `PENDANT_ACTIONS`。
 >
-> 手機遙控鏡頭（12/26）：`tools/phone_teleop.py`，手機轉、手腕鏡頭跟著轉；操作說明在程式最上面。只給模擬用，不會避障。
+> 手機遙控手臂（12/26）：`tools/phone_teleop.py`，iPhone 裝 HEBI Mobile I/O（免費，LeRobot 也用它），手機移到哪、手臂就移到哪；操作說明在程式最上面。只給模擬用，不會避障。
 >
 > 關不掉 Gazebo（12/26 修好）：舊版「清理」會卡在 `~/clean.sh` 停 ros2 daemon。現在控制台直接砍；不開視窗也能清：`python3 ~/bot/tools/launcher.py --clean`。
 >
