@@ -46,13 +46,6 @@ def find_cam_ip():
 # 每個按鈕真正要跑的指令（在新分頁裡用 bash -i 跑，會讀 ~/.bashrc：Fast DDS、rb ...）
 # ---------------------------------------------------------------------------
 def command_for(key, args):
-    if key == 'clean':
-        return ('~/clean.sh 2>/dev/null; '
-                'pkill -9 -f "gz sim"; pkill -9 -f "gz-sim"; pkill -9 -f gzserver; pkill -9 -f gzclient; '
-                'pkill -9 -f ros_gz; pkill -9 -f move_group; pkill -9 -f rviz2; pkill -9 -f pendant_bridge; '
-                'pkill -9 -f locate_object; pkill -9 -f _ros2_daemon; sleep 1; '
-                'echo; echo "還活著的（應該是空的）："; pgrep -af "gz|rviz2|move_group|pendant_bridge" | grep -v pgrep; '
-                'echo "✔ 清完了（RMW = $RMW_IMPLEMENTATION）"')
     if key == 'start_all':
         return WS + 'ros2 launch r005_moveit_config start_all.launch.py'
     if key == 'cam':
@@ -180,6 +173,50 @@ def window_name(key, args):
     return TITLES.get(key, key)
 
 
+# ---------------------------------------------------------------------------
+# 清理（12/26 改）：控制台自己直接砍，不再打進終端機跑
+#   以前先跑 ~/clean.sh，它會停 ros2 daemon；daemon 卡死時整個卡在那裡，後面砍 Gazebo 的
+#   指令輪不到，再按「清理」也只是切到那一頁（因為那頁還在忙）→ Gazebo 永遠關不掉
+# ---------------------------------------------------------------------------
+KILL = [            # 順序：先砍 launch（免得它收尾時又印一堆），再砍 Gazebo，最後其他
+    'ros2 launch', 'gz sim', 'gz-sim', 'gzserver', 'gzclient', 'ros_gz', 'parameter_bridge',
+    'move_group', 'rviz2', 'robot_state_publisher', 'controller_manager', 'pendant_bridge',
+    'locate_object', 'goto_target', 'ros2 topic', 'ros2 action', '_ros2_daemon',
+]
+
+
+def survivors():
+    """還活著的程式（殭屍 Z 不算：它已經死了，只是還沒被收走）"""
+    out = subprocess.run(['ps', '-eo', 'pid=,stat=,args='], capture_output=True, text=True).stdout
+    left = []
+    for line in out.splitlines():
+        pid, stat, cmd = (line.split(None, 2) + ['', ''])[:3]
+        if int(pid) != os.getpid() and not stat.startswith('Z') and any(k in cmd for k in KILL):
+            left.append((pid, cmd))
+    return left
+
+
+def clean_all():
+    if shutil.which('tmux') and tmux('has-session', '-t', SESSION).returncode == 0:
+        if '工作' not in windows():                                # 留一頁，不然整個終端機會關掉
+            tmux('new-window', '-d', '-t', SESSION, '-n', '工作')
+        for w in windows():
+            if w != '工作':
+                tmux('kill-window', '-t', f'{SESSION}:{w}')
+    for _ in range(3):                                             # 有些會被重新拉起來 → 最多砍三輪
+        left = survivors()
+        if not left:
+            break
+        for pid, _cmd in sorted(left, key=lambda x: next(i for i, k in enumerate(KILL) if k in x[1])):
+            subprocess.run(['kill', '-9', pid], capture_output=True)
+        time.sleep(0.7)
+    left = survivors()
+    if left:
+        print('清不掉：', *[f'{p} {c[:80]}' for p, c in left], sep='\n  ')
+        return f'還有 {len(left)} 個關不掉 → wsl --shutdown'
+    return '清完了，Gazebo 已關'
+
+
 def run_in_terminal(key, *args):
     """規則（12/21 作者要的）：每個指令最多一頁
     - 一直跑的（Gazebo、鏡頭、辨識、看畫面、hz）：那頁已經存在 → 只切過去（不管在跑還是已經停了）
@@ -188,16 +225,13 @@ def run_in_terminal(key, *args):
     - 跑一下就結束的（放方塊、走過去、build、同步、清理）：那頁閒著 → 在同一頁再跑一次
                                                          那頁還在跑 → 只切過去
     """
+    if key == 'clean':
+        return clean_all()
     if not shutil.which('tmux'):
         open_tab(key, *args)
         return '（沒有 tmux，用新分頁；sudo apt install -y tmux 之後就會在同一個終端機）'
     ensure_session()
     name = window_name(key, args)
-
-    if key == 'clean':                                             # 清理：其他分頁全部關掉
-        for w in windows():
-            if w != name:
-                tmux('kill-window', '-t', f'{SESSION}:{w}')
 
     exists = name in windows()
     if exists and (key in LONG or busy(name)):
@@ -491,7 +525,9 @@ def gui():
 
 
 if __name__ == '__main__':
-    if len(sys.argv) >= 3 and sys.argv[1] == '--run':
+    if len(sys.argv) >= 2 and sys.argv[1] == '--clean':       # 不開視窗，直接清理
+        print(clean_all())
+    elif len(sys.argv) >= 3 and sys.argv[1] == '--run':
         run_mode(sys.argv[2], sys.argv[3:])
     elif len(sys.argv) >= 2 and sys.argv[1] == '--install':
         install_shortcut()
