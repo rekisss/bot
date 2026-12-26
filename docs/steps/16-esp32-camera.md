@@ -1,6 +1,6 @@
 # 16｜末端鏡頭：ESP32-S3 CAM × ROS 2（延伸）
 
-> 🧭 [總操作手冊](../guide.md) · [從零看懂](../basics.md) · [詳細步驟](README.md) · [學習整理](../notes.md) · [學習歷程](../portfolio.md) · [指令網站](https://rekisss.github.io/bot/)
+> 🧭 [總操作手冊](../guide.md) · [從零看懂](../basics.md) · [詳細步驟](README.md) · [學習整理](../notes.md) · [學習歷程](../portfolio.md) · [17 自動夾放＋手機遙控 →](17-auto-pick-phone.md) · [指令網站](https://rekisss.github.io/bot/)
 
 > 💡 **白話版**：手臂最末端要裝一顆鏡頭（eye-in-hand），用 Wi-Fi 把畫面送回電腦，變成 ROS 的 topic，之後 12 的物體辨識、11 的避障都從這裡拿影像。這一步做的是「鏡頭 → Wi-Fi → ROS」這條路。Gazebo 裡也要裝一顆位置一樣的「分身鏡頭」，模擬和實機才能用同一套程式。
 

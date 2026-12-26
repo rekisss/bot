@@ -45,6 +45,8 @@ Gazebo / 實機 ──/joint_states、/tf──▶ pendant_bridge.py（WSL2）
 
 ## v7（12/22 凌晨，進行中，[PR #7](https://github.com/rekisss/bot/pull/7)）
 
+> 12/26：示教播放 ✅ 實測。v7.2 寫好「辨識」頁（點選方塊）和「控制」頁（按控制台的按鈕），**還沒確認燒錄後能用**。要燒的是桌面「專題/pendant_v7_2」。
+
 作者覺得只有 3D、相機常用 → 左邊欄改成 **3D／相機／儀表／任務／示教／辨識**。程式在 `pendant-v7` 分支（韌體 `ws/pendant/pendant.ino`、橋接 `ws/pendant/pendant_bridge.py`）。
 
 | 頁 | 做什麼 | 狀態 |
