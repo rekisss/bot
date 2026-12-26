@@ -310,6 +310,15 @@ def broadcast_addrs():
     return addrs
 
 
+def my_ip():
+    """這台電腦在 Wi-Fi 上的 IP（手機要填的那個）"""
+    try:
+        ips = subprocess.run(['hostname', '-I'], capture_output=True, text=True).stdout.split()
+    except FileNotFoundError:
+        ips = []
+    return next((i for i in ips if i.startswith('192.168.')), '找不到 192.168 開頭的')
+
+
 def sim_running():
     if not shutil.which('tmux'):
         return False
@@ -461,6 +470,7 @@ def gui():
     btn(f, '手腕鏡頭畫面', 'view_wrist', 0, 1)
     btn(f, '手機遙控鏡頭', 'phone', 1, 0)
     btn(f, '點雲 hz', 'hz', 1, 1, lambda: ['/camera/points'])
+    ttk.Label(f, text=f'手機 ZIG SIM 填：IP {my_ip()}　Port 50000').grid(row=2, column=0, columnspan=2, padx=6, sticky='w')
 
     f = group('⑤ ESP32 鏡頭（實體，步驟 16）', 1, right)
     ttk.Label(f, text='IP（空白 = 自動找）').grid(row=0, column=0, sticky='w', padx=6)
