@@ -10,6 +10,10 @@
   放開 B1 = 停住。手機可以移回順手的地方，再按住繼續（像滑鼠拿起來重放）
   按住 B2 = 夾爪慢慢轉回朝下，並重新記住「前方」（亂掉時用，手機要放平）
   A3 滑桿 = 夾爪：往上推打開、往下拉合起來
+  B5 = 精細模式 開／關：手機移 10 cm、夾爪只移 3 cm，轉動也減半（對準、下降時用）
+  B8 = 鎖方向 開／關：只平移，手歪了夾爪也不會跟著歪
+  B6 = 自動夾：慢慢合，碰到東西就停住夾好，手機震一下；沒夾到或掉了邊框變紅
+  B7 = 打開夾爪
   走不到的地方就不動，等手機回到走得到的地方再繼續
 
 舊的 ZIG SIM 免費版（加 --zigsim）：只有角度、沒有位置，手機平移時手臂不會動
@@ -54,6 +58,7 @@ SLIDE = np.array([0.055, 0.11])  # 手指從螢幕中間滑到邊邊（寬、高
 PUSH = 0.10             # 兩指往上滑半個螢幕 = 伸出去幾公尺
 DEADZONE = 0.06         # 手指小抖動不算拖曳
 FLOOR = 0.03            # 夾取點、手腕離地至少幾公尺
+FINE = 0.3              # 精細模式的移動倍率
 SMOOTH = 0.25           # 低通濾波：1 = 不濾，越小越穩但越慢
 
 
@@ -168,6 +173,11 @@ class Phone:
     hint = '手指按住手機螢幕 = 開始同步（按了沒反應：ZIG SIM 要打開 2D Touch）'
     grip = 0.0
     Rcal = None
+    fine = lock = False
+    events = ()
+
+    def notify(self, note):
+        pass
 
     def __init__(self, port=PORT):
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -216,6 +226,60 @@ class Phone:
                         self.touch.append(p)
 
 
+def steady(d, scale):
+    """🧠 防手抖：手幾乎不動時濾很重（穩），動得快時濾很輕（跟得上）。d = 差多少，scale = 多大算「動得快」"""
+    return float(np.clip(0.06 + 0.3 * d / scale, 0.06, 0.35))
+
+
+class Gripper:
+    """自動夾：命令一直往內合，手指卻不動了 = 碰到東西了。
+    🧠 這是用「位置誤差」猜有沒有碰到，量不到真正的力。之後裝了壓力感測器（FSR），
+       把 touched() 換成「壓力 > 門檻」、hold 換成力控制（步驟 13）就好，其他不用改"""
+    OPEN, SPEED = 0.03, 0.02                            # 打開的位置（公尺）、合起來的速度（公尺/秒）
+    AHEAD, STILL, WINDOW = 0.0025, 0.0006, 0.35         # 命令超前多少、手指移動少於多少、看多久 → 算碰到
+    SQUEEZE = 0.003                                     # 碰到後再往內壓一點，才夾得緊
+
+    def __init__(self):
+        self.state, self.cmd, self.hist, self.msg = 'idle', None, [], ''
+
+    def touched(self, pos, t):
+        self.hist = [h for h in self.hist if t - h[0] <= self.WINDOW + 0.1] + [(t, pos.copy())]
+        old = [h for h in self.hist if t - h[0] >= self.WINDOW]
+        return bool(old) and np.all(np.abs(pos - old[-1][1]) < self.STILL) and np.all(pos - self.cmd > self.AHEAD)
+
+    def step(self, pos, slide, event, t, dt):
+        """pos = 兩指現在位置。回傳 (要送的命令 或 None, 通知 'hit'/'miss'/'drop'/None)"""
+        note = None
+        if slide:                                       # 手動滑桿優先
+            if self.state != 'manual':
+                self.cmd = pos.copy()
+            self.state, self.msg = 'manual', ''
+            self.cmd = np.clip(self.cmd + slide * 0.04 * dt, 0, self.OPEN)
+            return self.cmd, None
+        if self.state == 'manual':
+            self.state = 'idle'
+        if event == 'grip':
+            self.state, self.cmd, self.hist, self.msg = 'closing', pos.copy(), [], '夾取中...'
+        elif event == 'open':
+            self.state, self.cmd, self.msg = 'opening', pos.copy(), ''
+        if self.state == 'closing':
+            self.cmd = np.maximum(self.cmd - self.SPEED * dt, 0)
+            if self.touched(pos, t):
+                self.state, self.cmd, self.msg, note = 'holding', np.maximum(pos - self.SQUEEZE, 0), '夾到了', 'hit'
+            elif np.all(pos < 0.001):
+                self.state, self.msg, note = 'idle', '沒夾到', 'miss'
+        elif self.state == 'holding':
+            if np.all(pos - self.cmd < 0.0005):         # 手指追上命令了 = 中間沒東西擋著 → 掉了
+                self.state, self.msg, note = 'idle', '掉了', 'drop'
+        elif self.state == 'opening':
+            self.cmd = np.minimum(self.cmd + 0.04 * dt, self.OPEN)
+            if np.all(self.cmd >= self.OPEN):
+                self.state = 'idle'
+        else:
+            return None, None
+        return self.cmd, note
+
+
 def level_frame(R):
     """手機放平時的姿態 R → 「水平」的參考座標（x 右、y 前、z 上）。
     🧠 ARKit 的世界座標有一根軸剛好對齊重力，所以手機放得有點歪也沒關係：
@@ -235,6 +299,8 @@ class HebiPhone:
 
     def __init__(self, ip=None):
         self.ip = ip
+        self.fine = self.lock = False
+        self.events, self.out, self.was = [], [], set()
         try:
             import hebi
         except ImportError:
@@ -298,12 +364,59 @@ class HebiPhone:
                 continue
             print('找到手機：HEBI Mobile I/O', flush=True)
             fb, miss = self.hebi.GroupFeedback(group.size), 0
+            io = self.controls(group)
             while miss < 10:                            # 連續收不到 → 重新找
                 f = group.get_next_feedback(reuse_fbk=fb)
                 miss = miss + 1 if f is None else 0
                 if f is not None:
                     self.read(f[0])
+                while io is not None and self.out:
+                    self.send(io, self.out.pop(0))
             print('手機斷線，重新尋找', flush=True)
+
+    LABELS = {1: 'MOVE', 2: 'DOWN', 3: '-', 4: '-', 5: 'FINE', 6: 'GRIP', 7: 'OPEN', 8: 'LOCK'}
+
+    def controls(self, group):
+        """把手機按鍵改成看得懂的字（失敗也沒關係，只是字沒變）"""
+        try:
+            from hebi._internal.mobile_io import MobileIO
+            io = MobileIO(group)
+            for k, name in self.LABELS.items():
+                io.set_button_label(k, name, blocking=True)
+            return io
+        except Exception as e:
+            print(f'按鍵名稱沒改成（{e}），不影響使用', flush=True)
+            return None
+
+    @staticmethod
+    def send(io, what):
+        try:
+            if what == 'buzz':
+                io.send_vibrate(blocking=False)
+            elif what[0] == 'led':
+                io.set_led_color(what[1], blocking=False)
+            else:
+                io.set_button_output(what[1], what[2], blocking=False)
+        except Exception as e:
+            print(f'手機提示送不出去：{e}', flush=True)
+
+    def notify(self, note):
+        self.out += {'hit': ['buzz', ('led', 'green')], 'miss': [('led', 'red')], 'drop': ['buzz', ('led', 'red')],
+                     'clear': [('led', 'transparent')]}.get(note, [])
+
+    def press(self, down):
+        """處理「剛按下去」的那一刻"""
+        for k in down - self.was:
+            if k == 5:
+                self.fine = not self.fine
+                self.out.append(('ring', 5, int(self.fine)))
+            elif k == 8:
+                self.lock = not self.lock
+                self.out.append(('ring', 8, int(self.lock)))
+            elif k in (6, 7):
+                self.events.append('grip' if k == 6 else 'open')
+                self.notify('clear')
+        self.was = down
 
     def pin(self, name, has, get, ch):
         now = time.time()
@@ -313,7 +426,9 @@ class HebiPhone:
         return v if now - t < 0.5 else 0.0              # 太久沒更新 → 當成放開（安全）
 
     def read(self, f):
-        b1, b2 = (self.pin(f'b{c}', f.io.b.has_int, f.io.b.get_int, c) > 0.5 for c in (1, 2))
+        down = {c for c in range(1, 9) if self.pin(f'b{c}', f.io.b.has_int, f.io.b.get_int, c) > 0.5}
+        self.press(down)
+        b1, b2 = 1 in down, 2 in down
         a3 = self.pin('a3', f.io.a.has_float, f.io.a.get_float, 3)
         q, p = np.array(f.ar_orientation, float), np.array(f.ar_position, float)
         if not (np.isfinite(q).all() and np.isfinite(p).all() and abs(np.linalg.norm(q) - 1) < 0.1):
@@ -359,8 +474,10 @@ class Teleop:
         self.on = False
         self.going = not a.here                         # 一開始先慢慢走到 START
         self.fingers = 0
+        self.mode = (False, False)                      # (精細, 鎖方向)
         self.msg = ''
         self.edge = False
+        self.grip_msg = ''
         self.R_down = arm.fk(START)[1]
 
     def zero(self, ph):
@@ -395,10 +512,11 @@ class Teleop:
             was, self.on = self.on, False
             self.msg = getattr(ph, 'state', None) or ('手機沒資料' if not fresh else ph.hint)
             return self.q if was else None              # 放開的那一刻：停在現在的位置
-        if not self.on or n != self.fingers:            # 剛按下、或手指數量變了 → 重新歸零，不會跳
+        mode = (ph.fine, ph.lock)
+        if not self.on or n != self.fingers or mode != self.mode:   # 剛按下、或換了模式 → 重新歸零，不會跳
             if not self.on:
                 self.q = np.clip(q_now, self.arm.lo, self.arm.hi)
-            self.on, self.fingers = True, n
+            self.on, self.fingers, self.mode = True, n, mode
             self.zero(ph)
 
         # ① 夾爪要朝哪
@@ -409,10 +527,10 @@ class Teleop:
         else:
             # 🧠 r = q0⁻¹ ⊗ q（你 12/18 推的）換到鏡頭的軸：r_cam = C r Cᵀ，目標 g = g0 ⊗ r_cam
             r = self.Rq0.T @ quat_R(ph.q)
-            rv = PHONE_TO_CAM @ rot_vec(r.T if self.a.invert else r)
+            rv = PHONE_TO_CAM @ rot_vec(r.T if self.a.invert else r) * (0 if ph.lock else 0.5 if ph.fine else 1)
         if np.linalg.norm(rv - self.r_f) > math.pi:     # 轉過 180° 時同一個角度有兩種寫法，直接跟上不要繞一圈
             self.r_f = rv
-        self.r_f += SMOOTH * (rv - self.r_f)
+        self.r_f += steady(np.linalg.norm(rv - self.r_f), 0.15) * (rv - self.r_f)
         R = self.R0 @ rot_exp(self.r_f)
 
         # ② 手腕要到哪：這一格手指又滑了多少，就往夾爪現在的上下左右（或前後）移多少
@@ -430,7 +548,8 @@ class Teleop:
         if ph.pos is not None and self.pos0 is not None and ph.Rcal is not None and n < 3:
             # 🧠 手機移動多少（換到水平座標：x 右、y 前、z 上）→ 手臂座標（x 前、y 左、z 上）
             d = ph.Rcal.T @ (ph.pos - self.pos0)
-            self.p_f += SMOOTH * (np.array([d[1], -d[0], d[2]]) * self.a.scale - self.p_f)
+            d = np.array([d[1], -d[0], d[2]]) * self.a.scale * (FINE if ph.fine else 1)
+            self.p_f += steady(np.linalg.norm(d - self.p_f), 0.02) * (d - self.p_f)
             w = self.w0 + self.p_f
 
         # ③ 走得到才走。走不到 → 只轉、只移，再不行就停在原地
@@ -561,6 +680,9 @@ class Window:
         if cam is not None:
             tilt = math.degrees(math.acos(np.clip(-cam[1][2, 2], -1, 1)))
             zh, en = zh + f'　夾爪離朝下 {tilt:.0f}°', en + f'  tilt {tilt:.0f}'
+        for flag, a, b in ((tele.mode[0], '精細', 'FINE'), (tele.mode[1], '鎖方向', 'LOCK'), (tele.grip_msg, tele.grip_msg, 'GRIP')):
+            if flag:
+                zh, en = zh + '　' + a, en + '  ' + b
         return (zh + '　走不到，停住', en + '  LIMIT') if tele.edge else (zh, en)
 
     def put(self, img, text):
@@ -620,20 +742,23 @@ def main():
     node.create_subscription(JointState, '/joint_states', lambda m: now.update(zip(m.name, m.position)), 10)
     pub = node.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 1)
     grip_pub = node.create_publisher(JointTrajectory, '/gripper_controller/joint_trajectory', 1)
-    grip = {'cmd': None}
+    fingers = ['finger_left_joint', 'finger_right_joint']
+    gripper = Gripper()
 
-    def move_grip(speed, dt):
-        """A3 滑桿推越多、夾爪開合越快；0 = 合起來、0.03 = 打開"""
-        if not speed or 'finger_left_joint' not in now:
-            grip['cmd'] = None
+    def move_grip(slide, t, dt):
+        if not all(f in now for f in fingers):
             return
-        if grip['cmd'] is None:
-            grip['cmd'] = now['finger_left_joint']
-        grip['cmd'] = float(np.clip(grip['cmd'] + speed * 0.04 * dt, 0.0, 0.03))
-        m = JointTrajectory(joint_names=['finger_left_joint', 'finger_right_joint'])
-        m.points = [JointTrajectoryPoint(positions=[grip['cmd']] * 2)]
-        m.points[0].time_from_start.nanosec = 50_000_000
-        grip_pub.publish(m)
+        event = ph.events.pop(0) if ph.events else None
+        cmd, note = gripper.step(np.array([now[f] for f in fingers]), slide, event, t, dt)
+        tele.grip_msg = gripper.msg
+        if note:
+            ph.notify(note)
+            print(f'夾爪：{gripper.msg}', flush=True)
+        if cmd is not None:
+            m = JointTrajectory(joint_names=fingers)
+            m.points = [JointTrajectoryPoint(positions=[float(c) for c in cmd])]
+            m.points[0].time_from_start.nanosec = 50_000_000
+            grip_pub.publish(m)
 
     last = {'t': time.time(), 'print': time.time(), 'n': 0}
 
@@ -645,7 +770,7 @@ def main():
             tele.msg = '等 /joint_states（Gazebo 開了嗎？）'
         else:
             q = tele.step(ph, np.array([now[j] for j in JOINTS]), dt)
-            move_grip(ph.grip if t - ph.t < STALE else 0.0, dt)
+            move_grip(ph.grip if t - ph.t < STALE else 0.0, t, dt)
             if q is not None:
                 m = JointTrajectory(joint_names=JOINTS)
                 pt = JointTrajectoryPoint(positions=[float(v) for v in q])
