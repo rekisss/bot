@@ -65,6 +65,8 @@
 >
 > 手機遙控手臂（12/26）：`tools/phone_teleop.py`，iPhone 裝 HEBI Mobile I/O（免費，LeRobot 也用它），手機移到哪、手臂就移到哪；操作說明在程式最上面。只給模擬用，不會避障。
 >
+> 自動夾放（12/26，Gazebo 待實測）：先按「放藍色盒子／搬到別處」，再按「自動夾放 → 放進盒子」，程式是 `tools/pick_place.py`。相機每張畫面重新找紅方塊和藍色盒子，狀態機自己決定下一步，盒子途中移走也會跟著改目標；「指定位置」則是放到輸入的 x,y。靠顏色辨識、直接送關節命令（不經 MoveIt、不避障），只給模擬用。換 YOLO 時只改 `Vision.find()`。
+>
 > 關不掉 Gazebo（12/26 修好）：舊版「清理」會卡在 `~/clean.sh` 停 ros2 daemon。現在控制台直接砍；不開視窗也能清：`python3 ~/bot/tools/launcher.py --clean`。
 >
 > 新增按鈕：改 `tools/launcher.py` 的 `command_for()` 和 `gui()`。

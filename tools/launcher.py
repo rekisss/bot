@@ -71,6 +71,11 @@ def command_for(key, args):
                      f"&& echo '✔ 放好紅方塊 {name}：位置 ({x}, {y})、大小 {a} × {b} × {c} m'")
     if key == 'boxes':                            # 12/26：隨機放（3 = 清掉舊的放 3 個、+2 = 再多放 2 個、0 = 全清）
         return WS + f'python3 ~/bot/tools/spawn_boxes.py {args[0] if args else 3}'
+    if key == 'tray':                             # 12/26：放藍色盒子；已經有的話 = 搬到別的地方
+        return WS + 'python3 ~/bot/tools/spawn_boxes.py tray ' + ' '.join(args)
+    if key == 'pick':                             # 12/26：自動夾放（說明在 tools/pick_place.py 最上面）
+        to = f' --to={args[0]}' if args else ''   # [p]：不然 pkill 會連自己這行一起砍掉
+        return WS + f'pkill -INT -f "[p]hone_teleop.py"; sleep 1; /usr/bin/python3 ~/bot/tools/pick_place.py{to}'
     if key in ('grip_open', 'grip_close'):        # 12/26：臨時夾爪。0 = 合起來、0.03 = 打開（每根手指離中線幾公尺）
         q = '0.03' if key == 'grip_open' else '0.0'
         goal = ('{trajectory: {joint_names: [finger_left_joint, finger_right_joint], '
@@ -80,7 +85,7 @@ def command_for(key, args):
     if key == 'view_wrist':
         return WS + 'ros2 run rqt_image_view rqt_image_view /wrist_camera/image'
     if key == 'phone':                            # 12/26：手機當手腕鏡頭（說明在 tools/phone_teleop.py 最上面）
-        return WS + ('(/usr/bin/python3 -c "import hebi" 2>/dev/null || { echo "第一次用，安裝 hebi-py..."; '
+        return WS + ('pkill -INT -f "[p]ick_place.py"; (/usr/bin/python3 -c "import hebi" 2>/dev/null || { echo "第一次用，安裝 hebi-py..."; '
                      '/usr/bin/python3 -m pip install --user --break-system-packages --no-deps hebi-py; }) && '
                      '/usr/bin/python3 ~/bot/tools/phone_teleop.py')
     if key == 'view_det':
@@ -103,7 +108,7 @@ TITLES = {      # 也是 tmux 分頁名稱：不要有空白
     'clean': '清理', 'start_all': 'Gazebo+MoveIt', 'cam': 'ESP32鏡頭', 'view_sim': '模擬相機畫面',
     'view_cam': 'ESP32畫面', 'hz': 'hz', 'box': '放紅方塊', 'locate': '辨識', 'goto': '走過去',
     'boxes': '隨機方塊', 'grip_open': '夾爪', 'grip_close': '夾爪',
-    'view_wrist': '手腕鏡頭', 'phone': '手機遙控', 'view_det': '辨識畫面',
+    'view_wrist': '手腕鏡頭', 'phone': '手機遙控', 'tray': '盒子', 'pick': '自動夾放', 'view_det': '辨識畫面',
     'build': 'build', 'sync': '收工同步', 'shell': '終端機',
 }
 
@@ -136,7 +141,7 @@ def open_tab(key, *args):
 #   tmux 下面那排是分頁名稱：滑鼠點就能切換；Ctrl+B 再按 N = 下一頁
 # ---------------------------------------------------------------------------
 SESSION = 'r005'
-LONG = {'start_all', 'cam', 'view_sim', 'view_cam', 'view_wrist', 'view_det', 'phone', 'locate', 'hz'}
+LONG = {'start_all', 'cam', 'view_sim', 'view_cam', 'view_wrist', 'view_det', 'locate', 'hz'}      # phone、pick 會互相關掉對方，停了再按就重跑
 
 
 def tmux(*a, **kw):
@@ -185,7 +190,7 @@ def window_name(key, args):
 KILL = [            # 順序：先砍 launch（免得它收尾時又印一堆），再砍 Gazebo，最後其他
     'ros2 launch', 'gz sim', 'gz-sim', 'gzserver', 'gzclient', 'ros_gz', 'parameter_bridge',
     'move_group', 'rviz2', 'robot_state_publisher', 'controller_manager', 'pendant_bridge',
-    'locate_object', 'goto_target', 'phone_teleop', 'phone_tf', 'phone_udp', 'ros2 topic', 'ros2 action', '_ros2_daemon',
+    'locate_object', 'goto_target', 'phone_teleop', 'pick_place', 'phone_tf', 'phone_udp', 'ros2 topic', 'ros2 action', '_ros2_daemon',
 ]
 
 
@@ -456,7 +461,19 @@ def gui():
     btn(f, '夾爪打開', 'grip_open', 1, 0)
     btn(f, '夾爪合起來', 'grip_close', 1, 1)
     btn(f, '走到最大的方塊（goto_target）', 'goto', 2, 0, span=2)
-    ttk.Label(f, text='選哪一個：示教器「辨識」頁點方塊；「控制」頁有這些按鈕').grid(row=3, column=0, columnspan=2, padx=6, sticky='w')
+    btn(f, '放藍色盒子／搬到別處', 'tray', 3, 0)
+    btn(f, '收掉盒子', 'tray', 3, 1, lambda: ['0'])
+    btn(f, '自動夾放 → 放進盒子', 'pick', 4, 0)
+    btn(f, '自動夾放 → 指定位置', 'pick', 4, 1, lambda: [spot()])
+    pt = ttk.Frame(f); pt.grid(row=5, column=0, columnspan=2, sticky='w', padx=6)
+    ttk.Label(pt, text='指定位置 x,y（公尺）').pack(side='left')
+    to_xy = ttk.Entry(pt, width=14); to_xy.insert(0, '0.05,-0.31'); to_xy.pack(side='left', padx=4)
+
+    def spot():
+        import re
+        v = to_xy.get().replace('，', ',').replace(' ', '')
+        return v if re.fullmatch(r'-?[0-9.]+,-?[0-9.]+', v) else '0.05,-0.31'
+    ttk.Label(f, text='選哪一個：示教器「辨識」頁點方塊；「控制」頁有這些按鈕').grid(row=6, column=0, columnspan=2, padx=6, sticky='w')
 
     f = group('④ 模擬鏡頭', 0, right)
     btn(f, '環境相機畫面', 'view_sim', 0, 0)
