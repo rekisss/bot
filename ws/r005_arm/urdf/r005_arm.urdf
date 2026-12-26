@@ -209,7 +209,8 @@
   </link>
 
   <!-- 🧠 兩根手指都是 prismatic（滑動）關節：0 = 合起來，0.03 = 各往外 3 cm（開口 6 cm，方塊 4 cm）
-       極限故意多留 5 mm（-0.005～0.035）：12/26 剛好設 0～0.03、又從 0.03 開機 → 手指頂在極限上卡住不動 -->
+       極限故意多留 5 mm（-0.005～0.035）：12/26 剛好設 0～0.03、又從 0.03 開機 → 手指頂在極限上卡住不動
+       手指離底座 4 mm、合起來兩指各離中線 1 mm：12/26 手指底面貼著底座 + 摩擦力 2.0 → 被黏住推不動 -->
   <joint name="finger_left_joint" type="prismatic">
     <parent link="gripper_base"/>
     <child link="finger_left"/>
@@ -220,18 +221,18 @@
   </joint>
   <link name="finger_left">
     <inertial>
-      <origin xyz="0 0.005 0.025"/>
+      <origin xyz="0 0.006 0.027"/>
       <mass value="0.02"/>
       <inertia ixx="5e-6" ixy="0" ixz="0" iyy="5e-6" iyz="0" izz="1e-6"/>
     </inertial>
     <visual>
-      <origin xyz="0 0.005 0.025"/>
-      <geometry><box size="0.02 0.01 0.05"/></geometry>
+      <origin xyz="0 0.006 0.027"/>
+      <geometry><box size="0.02 0.01 0.046"/></geometry>
       <material name="orange"><color rgba="1.0 0.55 0.1 1"/></material>
     </visual>
     <collision>
-      <origin xyz="0 0.005 0.025"/>
-      <geometry><box size="0.02 0.01 0.05"/></geometry>
+      <origin xyz="0 0.006 0.027"/>
+      <geometry><box size="0.02 0.01 0.046"/></geometry>
     </collision>
   </link>
 
@@ -245,18 +246,18 @@
   </joint>
   <link name="finger_right">
     <inertial>
-      <origin xyz="0 -0.005 0.025"/>
+      <origin xyz="0 -0.006 0.027"/>
       <mass value="0.02"/>
       <inertia ixx="5e-6" ixy="0" ixz="0" iyy="5e-6" iyz="0" izz="1e-6"/>
     </inertial>
     <visual>
-      <origin xyz="0 -0.005 0.025"/>
-      <geometry><box size="0.02 0.01 0.05"/></geometry>
+      <origin xyz="0 -0.006 0.027"/>
+      <geometry><box size="0.02 0.01 0.046"/></geometry>
       <material name="orange"><color rgba="1.0 0.55 0.1 1"/></material>
     </visual>
     <collision>
-      <origin xyz="0 -0.005 0.025"/>
-      <geometry><box size="0.02 0.01 0.05"/></geometry>
+      <origin xyz="0 -0.006 0.027"/>
+      <geometry><box size="0.02 0.01 0.046"/></geometry>
     </collision>
   </link>
 
