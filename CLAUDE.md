@@ -72,9 +72,9 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 - 11 深度相機避障 ✅ 12/21：自己的世界檔 `worlds/r005.sdf`（Sensors 外掛）、固定 RGBD 相機掛 `base_link`、`optical_frame_id` 用 `camera_link`、`sensors_3d.yaml` + `start_all` 加 octomap 參數
 - **DDS：WSL 是 mirrored，所有終端機要 `export RMW_IMPLEMENTATION=rmw_fastrtps_cpp`**（並 unset `CYCLONEDDS_URI` 等）；CycloneDDS 在 mirrored 下大訊息（影像、點雲）過不去
 - 12 物體辨識 A（顏色）✅ 12/21：`locate_object.py`（紅色 → 像素＋深度 → `camera_link_optical` → `base_link`）、`goto_target.py`（夾爪朝下到正上方 5 cm、失敗自動診斷）；方塊要放 x < 0.17 才在視野內；MoveItPy 的 launch 要拿掉 `sensors`、`camera_points` 參數
-- 示教器 v7（PR #7、`pendant-v7` 分支）：3D／相機／儀表／任務／示教／辨識；儀表、任務、示教寫好（任務、示教部分驗證），辨識頁還沒做
+- 示教器 v7（PR #7、`pendant-v7` 分支）：3D／相機／儀表／任務／示教／辨識；儀表、任務、示教寫好，示教播放 ✅ 12/26（等 6 軸 < 2° 才走下一點），辨識頁還沒做
 - 控制台 `tools/launcher.py`（tmux，每個指令最多一頁、鏡頭上線自動開 node）、`tools/view_compressed.py`
-- 下一步：OctoMap 留下手臂殘影（回原點 99999）→ 示教播放驗證 → 示教器辨識頁 → 合併 PR #7 → 12 B 換 YOLO
+- 下一步：示教器辨識頁 → 合併 PR #7 → 12 B 換 YOLO；OctoMap 手臂殘影 12/26 重開後沒重現，再出現再查
 - 之後：13 夾力控制、14 觸覺夾爪實機 + AI。實體手臂還沒開始
 - 延伸 16 末端鏡頭（2026-12-21 A 過關）：ESP32-S3 CAM（OV3660）→ `esp32_cam.py` → `/camera/image/compressed`，ESP32 的 IP 不固定（`.116`、`.114`），每次先查。**WSL 是 mirrored（示教器要）+ Fast DDS（`.bashrc`）**：鏡頭 `hz` 13.8 Hz、示教器相機頁 5 fps（12/21 晚上確認）。示教器重燒過韌體、橋接改收 `/camera/image/compressed`、觸控 12/21 修好（線沒接觸到＋排針順序）
 
