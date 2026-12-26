@@ -45,9 +45,9 @@ def remove(name):
 
 
 def existing_boxes():
-    """Gazebo 裡現在有哪些 box_N，和它們的位置"""
+    """Gazebo 裡現在有哪些方塊（box_N = 這支放的，red_N = 控制台「放紅方塊」放的），和它們的位置"""
     out = subprocess.run(['gz', 'model', '--list'], capture_output=True, text=True).stdout
-    names = [l.strip()[2:] for l in out.splitlines() if l.strip().startswith('- box_')]
+    names = [l.strip()[2:] for l in out.splitlines() if l.strip().startswith(('- box_', '- red_'))]
     found = {}
     for name in names:
         info = subprocess.run(['gz', 'model', '-m', name, '-p'], capture_output=True, text=True).stdout
@@ -83,7 +83,8 @@ def main():
     else:                                          # 先把上一次放的清掉（只刪真的存在的）
         for name in have:
             remove(name)
-        remove_if_exists('red_box')
+        if have:
+            print(f'清掉 {len(have)} 個舊方塊')
         have, taken = {}, []
     free = [f'box_{i}' for i in range(MAX_BOXES) if f'box_{i}' not in have]
     spots = pick_spots(min(n, len(free)), taken)
@@ -95,12 +96,6 @@ def main():
                         '-Y', f'{yaw:.3f}', '-string', sdf(name)],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         print(f'{name}: x={x:.3f}  y={y:.3f}  轉 {math.degrees(yaw):.0f}°')
-
-
-def remove_if_exists(name):
-    out = subprocess.run(['gz', 'model', '--list'], capture_output=True, text=True).stdout
-    if f'- {name}' in out:
-        remove(name)
 
 
 if __name__ == '__main__':
