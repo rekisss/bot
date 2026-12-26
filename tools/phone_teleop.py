@@ -4,18 +4,18 @@
 手機（ZIG SIM，UDP + JSON，port 50000）：打開 Quaternion 和 2D Touch，頻率 30 或 60
 電腦：Gazebo + MoveIt 開著 → python3 phone_teleop.py
 
-操作（把手機當成手腕鏡頭，手機背面 = 鏡頭看的方向）
-  手指按住螢幕   = 致能：按下去那一刻歸零，之後手機轉多少、鏡頭就轉多少
-  一指按住拖曳   = 鏡頭往上下左右平移
-  兩指按住上下拖 = 鏡頭往前、往後
-  放開           = 手臂停住；手機可以轉回順手的姿勢，再按住繼續
+操作：手機平拿，頂端朝前，像拿電視遙控器（12/26 晚改版：先前轉手機只會原地轉，很難移到想去的地方）
+  一指按住 = 移動：手機往左右轉 → 夾爪往左右；手機頂端抬高 → 往前、壓低 → 往後（像雷射筆指桌面）
+             同時手指上下滑 → 夾爪升高、降低。夾爪方向保持不變
+  兩指按住 = 轉鏡頭：手機怎麼轉，鏡頭就在原地怎麼轉
+  放開     = 停住。手機可以轉回順手的姿勢，再按住繼續（每次按下都會重新歸零）
 
 參數
   --here       不要先走到起始姿勢，從現在的姿勢開始
   --no-touch   沒有觸控資料時用：收到資料就一直同步（沒有致能鍵，小心）
   --arkit      ZIG SIM PRO：用 ARKit 的位置，手機真的移動多少、鏡頭就移動多少（還沒實測）
   --invert     轉的方向整個相反時加這個
-  --scale 0.5  平移縮放（預設 1）
+  --scale 1.5  移動放大倍率（預設 1 = 手機轉 30° 移動約 26 cm）
 
 ⚠️ 只給模擬用：直接送關節命令，不經過 MoveIt，所以不會避開障礙物。
    有做的保護：致能鍵、關節限速、關節極限、不會壓到地面、手機斷線就停
@@ -34,17 +34,18 @@ PORT = 50000
 URDF = os.path.expanduser('~/ros2_ws/src/r005_arm/urdf/r005_arm.urdf')
 JOINTS = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5', 'joint6']
 CAM = 'wrist_camera_optical'
-RATE = 25.0             # 每秒送幾次命令
+RATE = 40.0             # 每秒送幾次命令
 # 起始姿勢：鏡頭朝下看桌面。跟「夾爪朝下」差在 joint6：那邊是 -179°，剛好貼著極限，往一邊就轉不動；
 # 這裡放 0°（正中間，左右都能轉），而且鏡頭畫面的「上」= 手臂正前方
 START = np.array([0.0, -0.255, -1.45, 0.0, -1.4366, 0.0])
 START_VEL = 0.5         # 走去起始姿勢時的速度
-MAX_VEL = 1.2           # 每個關節最快幾 rad/s（約 70°/s）
+MAX_VEL = 1.8           # 每個關節最快幾 rad/s（約 100°/s；Gazebo 只跑一半速度，再快它也跟不上）
 STALE = 0.4             # 幾秒沒收到手機資料就當斷線
-PAN = 0.15              # 手指從螢幕中間拖到邊邊 = 平移幾公尺
+GAIN = 0.5              # 一指移動：手機轉 1 rad（57°）移動幾公尺
+PAN = 0.15              # 手指上下滑半個螢幕 = 升降幾公尺
 DEADZONE = 0.06         # 手指小抖動不算拖曳
 FLOOR = 0.03            # 夾取點、手腕離地至少幾公尺
-SMOOTH = 0.5            # 低通濾波：1 = 不濾，越小越穩但越慢
+SMOOTH = 0.7            # 低通濾波：1 = 不濾，越小越穩但越慢
 
 
 # ---------------------------------------------------------------- 四元數、旋轉
@@ -219,6 +220,7 @@ class Teleop:
         self.Rq0, self.pos0 = quat_R(ph.q), ph.pos
         self.t0 = [t.copy() for t in ph.touch]
         self.r_f, self.d_f = np.zeros(3), np.zeros(3)
+        self.d_ok = np.zeros(3)                         # 最後一個走得到的位移
 
     def step(self, ph, q_now, dt):
         """回傳要送的關節角；None = 不用送"""
@@ -246,38 +248,50 @@ class Teleop:
             self.on, self.fingers = True, n
             self.zero(ph)
 
-        # 🧠 r = q0⁻¹ ⊗ q（你 12/18 推的），換到相機的軸：r_cam = C r Cᵀ，目標 g = g0 ⊗ r_cam
-        r = self.Rq0.T @ quat_R(ph.q)
-        if self.a.invert:
-            r = r.T
-        rv = PHONE_TO_CAM @ rot_vec(r)
-        d = np.zeros(3)                                 # 平移（手機座標：右、上、往後）
+        rv, d = np.zeros(3), np.zeros(3)                # rv：鏡頭轉多少（相機座標）；d：移動多少（world）
+        if ph.pos is not None and self.pos0 is not None or n >= 2:
+            # 🧠 r = q0⁻¹ ⊗ q（你 12/18 推的），換到相機的軸：r_cam = C r Cᵀ，目標 g = g0 ⊗ r_cam
+            r = self.Rq0.T @ quat_R(ph.q)
+            rv = PHONE_TO_CAM @ rot_vec(r.T if self.a.invert else r)
         if ph.pos is not None and self.pos0 is not None:
-            d = self.Rq0.T @ (ph.pos - self.pos0)
-        elif ph.touch and len(ph.touch) == len(self.t0):
-            m = np.mean(ph.touch, axis=0) - np.mean(self.t0, axis=0)
-            m = np.where(abs(m) < DEADZONE, 0, m - np.sign(m) * DEADZONE) * PAN
-            up = -m[1] if self.a.flip_y else m[1]
-            d = np.array([m[0], up, 0]) if n == 1 else np.array([0, 0, -up])
-        dv = PHONE_TO_CAM @ d * self.a.scale
+            d = self.R0 @ PHONE_TO_CAM @ self.Rq0.T @ (ph.pos - self.pos0) * self.a.scale
+        elif n == 1:
+            # 🧠 雷射筆：看手機頂端（y 軸）指的方向，左右 = 方位角、上下 = 仰角，跟歸零時比差多少
+            y0, y1 = self.Rq0[:, 1], quat_R(ph.q)[:, 1]
+            yaw = math.atan2(y0[0] * y1[1] - y0[1] * y1[0], y0[0] * y1[0] + y0[1] * y1[1])
+            pitch = math.asin(np.clip(y1[2], -1, 1)) - math.asin(np.clip(y0[2], -1, 1))
+            sign = -1 if self.a.invert else 1
+            d = np.array([pitch, sign * yaw, 0]) * GAIN * self.a.scale     # 手臂前方 = +x、左邊 = +y
+            if ph.touch and self.t0:
+                m = ph.touch[0][1] - self.t0[0][1]
+                m = 0.0 if abs(m) < DEADZONE else m - math.copysign(DEADZONE, m)
+                d[2] = (-m if self.a.flip_y else m) * PAN
         if np.linalg.norm(rv - self.r_f) > math.pi:     # 轉過 180° 時同一個角度有兩種寫法，直接跟上不要繞一圈
             self.r_f = rv
         self.r_f += SMOOTH * (rv - self.r_f)
-        self.d_f += SMOOTH * (dv - self.d_f)
+        self.d_f += SMOOTH * (d - self.d_f)
 
-        goal = self.arm.solve(self.q, self.p0 + self.R0 @ self.d_f, self.R0 @ rot_exp(self.r_f))
+        Rg = self.R0 @ rot_exp(self.r_f)
+        # 走得到就走；走不到（超出範圍）→ 只保留走得到的方向，沿著邊界滑，不會整個卡住
+        edge = True
+        for mask in ([1, 1, 1], [0, 1, 1], [1, 0, 1], [1, 1, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1], [0, 0, 0]):
+            want_d = np.where(mask, self.d_f, self.d_ok)
+            goal = self.arm.solve(self.q, self.p0 + want_d, Rg)
+            p, R, _ = self.arm.fk(goal)
+            if np.linalg.norm(p - self.p0 - want_d) < 0.008 and np.linalg.norm(rot_vec(Rg @ R.T)) < 0.1 \
+                    and self.arm.lowest(goal) >= FLOOR:
+                self.d_ok, edge = want_d, not all(mask)
+                break
         dq = goal - self.q
         big = np.max(np.abs(dq))
         dq *= min(1.0, MAX_VEL * dt / big) if big > 1e-9 else 1.0     # 限速：最快的關節剛好 MAX_VEL
         new = self.q + dq
         low = self.arm.lowest(new)
-        self.msg = '同步中'
+        lag = math.degrees(np.max(np.abs(self.q - q_now)))             # Gazebo 裡的手臂落後命令幾度
+        self.msg = ('移動中' if n == 1 else '轉鏡頭中') + ('（到邊界了）' if edge else '') + f'  手臂落後 {lag:.0f}°'
         if low < FLOOR and low < self.arm.lowest(self.q):
             self.msg = '太靠近地面，停住（往上移）'
             return self.q
-        p, _, _ = self.arm.fk(goal)
-        if np.linalg.norm(p - (self.p0 + self.R0 @ self.d_f)) > 0.02:
-            self.msg = '同步中（搆不到，走到最近的地方）'
         self.q = new
         return new
 
@@ -317,7 +331,7 @@ def main():
             if q is not None:
                 m = JointTrajectory(joint_names=JOINTS)
                 pt = JointTrajectoryPoint(positions=[float(v) for v in q])
-                pt.time_from_start.nanosec = 80_000_000
+                pt.time_from_start.nanosec = 40_000_000
                 m.points = [pt]
                 pub.publish(m)
         if t - last['print'] > 1:
