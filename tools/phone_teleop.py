@@ -91,7 +91,10 @@ class Arm:
     """🧠 從 URDF 讀關節鏈：FK（一節一節乘下去）、Jacobian、阻尼最小平方 IK"""
 
     def __init__(self, urdf):
-        by_child = {j.find('child').get('link'): j for j in ET.parse(urdf).getroot().findall('joint')}
+        root = ET.parse(urdf).getroot()
+        by_child = {j.find('child').get('link'): j for j in root.findall('joint')}
+        fov = [x.findtext('.//horizontal_fov') for x in root.iter('sensor') if x.get('name') == 'wrist_camera']
+        self.fov = float(fov[0]) if fov else 1.1        # 手腕鏡頭的水平視角（畫落點要用）
         if CAM not in by_child:
             raise SystemExit(f'URDF 沒有 {CAM}：先裝臨時夾爪＋手腕鏡頭（r005_夾爪_1226）')
         self.cam_chain = self.chain(by_child, CAM)
@@ -390,7 +393,7 @@ class Window:
             far = min((tool[2] - 0.04) / -look[2], 0.4) if look[2] < -0.1 else 0.4   # 沿著它走多遠碰到桌面
             c = Rc.T @ (tool + look * max(far, 0) - pc)                              # 夾爪指著的點 → 相機座標
             if c[2] > 0.02:                                                          # 🧠 針孔投影：u = f·x/z
-                f = W / 2 / math.tan(1.1 / 2)
+                f = W / 2 / math.tan(self.arm.fov / 2)
                 cv2.drawMarker(img, (int(np.clip(W / 2 + f * c[0] / c[2], 0, W - 1)), int(np.clip(H / 2 + f * c[1] / c[2], 0, H - 1))),
                                (0, 255, 255), cv2.MARKER_CROSS, 40, 3)
             u, v = self.xy(tool[0], tool[1])
