@@ -4,12 +4,14 @@
 手機（ZIG SIM，UDP + JSON，port 50000）：打開 Quaternion 和 2D Touch，頻率 30 或 60
 電腦：Gazebo + MoveIt 開著 → python3 phone_teleop.py
 
-操作：手機平拿，頂端朝前，像拿電視遙控器（12/26 晚改版：先前轉手機只會原地轉，很難移到想去的地方）
-  一指按住 = 移動：手機往左右轉 → 夾爪往左右；手機頂端抬高 → 往前、壓低 → 往後（像雷射筆指桌面）
-             同時手指上下滑 → 夾爪升高、降低。鏡頭會自動轉正朝下
-  兩指按住 = 轉鏡頭：手機怎麼轉，鏡頭就在原地怎麼轉
-  會開一個對照視窗：左邊 = 手腕鏡頭＋夾爪落點，右邊 = 從上面看的地圖（上 = 前），箭頭 = 現在往哪走
-  放開     = 停住。手機可以轉回順手的姿勢，再按住繼續（每次按下都會重新歸零）
+操作（12/26 第三版，作者的想法：像 LeRobot 的主從手臂，手機 = 手臂的最後一節）
+  手機背面朝哪，夾爪就朝哪。手機平放（背面朝下、頂端朝前）= 夾爪朝下，這是基準
+  一指按住 = 連上。手機轉多少，夾爪就轉多少（1:1，以手腕為支點）
+             同時手指滑 → 夾爪往畫面的上下左右移
+  兩指按住 = 方向鎖住，往上滑 → 夾爪往它朝的方向伸出去，往下滑 → 縮回來
+  三指按住 = 夾爪慢慢轉回朝下（亂掉的時候用；手機也放平再重新按）
+  放開     = 停住。按下的那一刻，手機現在的角度 = 夾爪現在的角度，不會跳
+  走不到的地方就不動，等手機回到走得到的角度再繼續
 
 參數
   --no-window  不要開對照視窗
@@ -17,7 +19,8 @@
   --no-touch   沒有觸控資料時用：收到資料就一直同步（沒有致能鍵，小心）
   --arkit      ZIG SIM PRO：用 ARKit 的位置，手機真的移動多少、鏡頭就移動多少（還沒實測）
   --invert     轉的方向整個相反時加這個
-  --scale 1.5  移動放大倍率（預設 1 = 手機轉 30° 移動約 26 cm）
+  --scale 1.5  手指滑動的移動倍率（預設 1）
+  --speed 1.5  整體速度倍率（預設 1，覺得慢再加）
 
 ⚠️ 只給模擬用：直接送關節命令，不經過 MoveIt，所以不會避開障礙物。
    有做的保護：致能鍵、關節限速、關節極限、不會壓到地面、手機斷線就停
@@ -41,13 +44,13 @@ RATE = 40.0             # 每秒送幾次命令
 # 這裡放 0°（正中間，左右都能轉），而且鏡頭畫面的「上」= 手臂正前方
 START = np.array([0.0, -0.255, -1.45, 0.0, -1.4366, 0.0])
 START_VEL = 0.5         # 走去起始姿勢時的速度
-MAX_VEL = 1.8           # 每個關節最快幾 rad/s（約 100°/s；Gazebo 只跑一半速度，再快它也跟不上）
+MAX_VEL = 0.9           # 每個關節最快幾 rad/s（約 50°/s）：慢一點才不會過頭
 STALE = 0.4             # 幾秒沒收到手機資料就當斷線
-GAIN = 0.5              # 一指移動：手機轉 1 rad（57°）移動幾公尺
-PAN = 0.15              # 手指上下滑半個螢幕 = 升降幾公尺
+SLIDE = np.array([0.055, 0.11])  # 手指從螢幕中間滑到邊邊（寬、高）= 移動幾公尺，大約是手指實際距離的 1.5 倍
+PUSH = 0.10             # 兩指往上滑半個螢幕 = 伸出去幾公尺
 DEADZONE = 0.06         # 手指小抖動不算拖曳
 FLOOR = 0.03            # 夾取點、手腕離地至少幾公尺
-SMOOTH = 0.7            # 低通濾波：1 = 不濾，越小越穩但越慢
+SMOOTH = 0.25           # 低通濾波：1 = 不濾，越小越穩但越慢
 
 
 # ---------------------------------------------------------------- 四元數、旋轉
@@ -135,6 +138,10 @@ class Arm:
             q = np.clip(q + np.clip(dq, -0.3, 0.3), self.lo, self.hi)
         return q
 
+    def wrist(self, q):
+        """手腕中心（joint5）的位置：轉夾爪時用它當支點，前面的大關節幾乎不用動"""
+        return self.fk(q)[2][4][1]
+
     def lowest(self, q):
         """夾取點、手腕（joint5）最低的高度"""
         tool, _, axes = self.fk(q, self.tool_chain)
@@ -201,14 +208,6 @@ class Phone:
                         self.touch.append(p)
 
 
-def clean_axes(a, b):
-    """手很難剛好只轉一個方向：把小的那個壓掉（小於大的 40% 就當成 0），3° 以內的抖動也不算"""
-    def one(v, other):
-        m = max(0.0, abs(v) - 0.4 * abs(other) - math.radians(3))
-        return math.copysign(m, v)
-    return one(a, b), one(b, a)
-
-
 # ---------------------------------------------------------------- 遙控
 # 🧠 軸對應：手機 x 右、y 上、z 朝你（螢幕外）；相機 optical 是 x 右、y 下、z 往前看
 #    所以手機座標 → 相機座標 = 繞 x 軸轉 180°
@@ -223,16 +222,19 @@ class Teleop:
         self.going = not a.here                         # 一開始先慢慢走到 START
         self.fingers = 0
         self.msg = ''
-        self.d_f = np.zeros(3)
+        self.edge = False
         self.R_down = arm.fk(START)[1]
 
     def zero(self, ph):
-        """歸零（按下的那一刻）：記住手機 q0、鏡頭姿態 g0"""
-        self.p0, self.R0, _ = self.arm.fk(self.q)
+        """連上的那一刻：手機現在的角度 = 夾爪現在的角度"""
+        pc, self.R0, _ = self.arm.fk(self.q)
+        self.w0 = self.arm.wrist(self.q)                # 手腕在哪（world）
+        self.v = self.R0.T @ (pc - self.w0)             # 手腕 → 鏡頭（夾爪自己的座標，固定不變）
+        self.tool0 = self.arm.fk(self.q, self.arm.tool_chain)[0]
         self.Rq0, self.pos0 = quat_R(ph.q), ph.pos
-        self.t0 = [t.copy() for t in ph.touch]
-        self.r_f, self.d_f = np.zeros(3), np.zeros(3)
-        self.d_ok = np.zeros(3)                         # 最後一個走得到的位移
+        self.t0 = np.mean(ph.touch, axis=0) if ph.touch else None
+        self.r_f, self.m_f = np.zeros(3), np.zeros(2)
+        self.w_ok, self.R_ok = self.w0.copy(), self.R0.copy()      # 最後一個走得到的目標
 
     def step(self, ph, q_now, dt):
         """回傳要送的關節角；None = 不用送"""
@@ -260,50 +262,55 @@ class Teleop:
             self.on, self.fingers = True, n
             self.zero(ph)
 
-        rv, d = np.zeros(3), np.zeros(3)                # rv：鏡頭轉多少（相機座標）；d：移動多少（world）
-        if ph.pos is not None and self.pos0 is not None or n >= 2:
-            # 🧠 r = q0⁻¹ ⊗ q（你 12/18 推的），換到相機的軸：r_cam = C r Cᵀ，目標 g = g0 ⊗ r_cam
+        # ① 夾爪要朝哪
+        if n >= 3:
+            rv = rot_vec(self.R0.T @ self.R_down)       # 三指：轉回朝下
+        elif n == 2:
+            rv = np.zeros(3)                            # 兩指：方向鎖住
+        else:
+            # 🧠 r = q0⁻¹ ⊗ q（你 12/18 推的）換到鏡頭的軸：r_cam = C r Cᵀ，目標 g = g0 ⊗ r_cam
             r = self.Rq0.T @ quat_R(ph.q)
             rv = PHONE_TO_CAM @ rot_vec(r.T if self.a.invert else r)
-        if ph.pos is not None and self.pos0 is not None:
-            d = self.R0 @ PHONE_TO_CAM @ self.Rq0.T @ (ph.pos - self.pos0) * self.a.scale
-        elif n == 1:
-            rv = rot_vec(self.R0.T @ self.R_down)       # 鏡頭轉正（朝下、畫面上 = 前），不然轉過鏡頭後左右前後會對不上
-            # 🧠 不管手機平拿還是直拿：左右 = 繞「垂直地面的軸」轉多少，前後 = 繞「手機的橫軸」抬多少
-            #    （前一版看手機頂端指哪，直拿時頂端朝天、左右就分不出來 → 往左變成往前後）
-            w = rot_vec(quat_R(ph.q) @ self.Rq0.T)
-            side = self.Rq0[:, 0] * [1, 1, 0]
-            side = side / max(np.linalg.norm(side), 1e-6)
-            yaw, pitch = clean_axes(w[2], float(w @ side))
-            sign = -1 if self.a.invert else 1
-            d = np.array([pitch, sign * yaw, 0]) * GAIN * self.a.scale     # 手臂前方 = +x、左邊 = +y
-            if ph.touch and self.t0:
-                m = ph.touch[0][1] - self.t0[0][1]
-                m = 0.0 if abs(m) < DEADZONE else m - math.copysign(DEADZONE, m)
-                d[2] = (-m if self.a.flip_y else m) * PAN
         if np.linalg.norm(rv - self.r_f) > math.pi:     # 轉過 180° 時同一個角度有兩種寫法，直接跟上不要繞一圈
             self.r_f = rv
         self.r_f += SMOOTH * (rv - self.r_f)
-        self.d_f += SMOOTH * (d - self.d_f)
+        R = self.R0 @ rot_exp(self.r_f)
 
-        Rg = self.R0 @ rot_exp(self.r_f)
-        # 走得到就走；走不到（超出範圍）→ 只保留走得到的方向，沿著邊界滑，不會整個卡住
+        # ② 手腕要到哪：這一格手指又滑了多少，就往夾爪現在的上下左右（或前後）移多少
+        old = self.m_f.copy()
+        if ph.touch and self.t0 is not None:
+            m = np.mean(ph.touch, axis=0) - self.t0
+            size = np.linalg.norm(m)
+            m = m * max(0.0, size - DEADZONE) / max(size, 1e-9)    # 只是按著、手指微微晃 → 不算滑
+            self.m_f += SMOOTH * (m - self.m_f)
+        dx, dy = (self.m_f - old) * self.a.scale
+        if self.a.flip_y:
+            dy = -dy
+        move = {1: [dx * SLIDE[0], -dy * SLIDE[1], 0], 2: [0, 0, dy * PUSH]}.get(n, [0, 0, 0])   # 鏡頭座標：右、下、前
+        w = self.w_ok + R @ np.array(move)
+        if ph.pos is not None and self.pos0 is not None:           # ZIG SIM PRO：手機真的移動多少就多少
+            w = self.w0 + self.R0 @ PHONE_TO_CAM @ self.Rq0.T @ (ph.pos - self.pos0) * self.a.scale
+
+        # ③ 走得到才走。走不到 → 只轉、只移，再不行就停在原地
         edge = True
-        for mask in ([1, 1, 1], [0, 1, 1], [1, 0, 1], [1, 1, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1], [0, 0, 0]):
-            want_d = np.where(mask, self.d_f, self.d_ok)
-            goal = self.arm.solve(self.q, self.p0 + want_d, Rg)
-            p, R, _ = self.arm.fk(goal)
-            if np.linalg.norm(p - self.p0 - want_d) < 0.008 and np.linalg.norm(rot_vec(Rg @ R.T)) < 0.1 \
-                    and self.arm.lowest(goal) >= FLOOR:
-                self.d_ok, edge = want_d, not all(mask)
+        for w_try, R_try in ((w, R), (self.w_ok, R), (w, self.R_ok), (self.w_ok, self.R_ok)):
+            goal = self.arm.solve(self.q, w_try + R_try @ self.v, R_try)
+            p, Rs, _ = self.arm.fk(goal)
+            if np.linalg.norm(p - w_try - R_try @ self.v) < 0.006 and np.linalg.norm(rot_vec(R_try @ Rs.T)) < 0.05 \
+                    and self.arm.lowest(goal) >= FLOOR and np.max(np.abs(goal - self.q)) < 1.5:
+                edge = w_try is not w or R_try is not R
+                self.w_ok, self.R_ok = w_try, R_try
                 break
+        else:
+            goal = self.q
         dq = goal - self.q
         big = np.max(np.abs(dq))
-        dq *= min(1.0, MAX_VEL * dt / big) if big > 1e-9 else 1.0     # 限速：最快的關節剛好 MAX_VEL
+        dq *= min(1.0, MAX_VEL * self.a.speed * dt / big) if big > 1e-9 else 1.0     # 限速：最快的關節剛好 MAX_VEL
         new = self.q + dq
         low = self.arm.lowest(new)
         lag = math.degrees(np.max(np.abs(self.q - q_now)))             # Gazebo 裡的手臂落後命令幾度
-        self.msg = ('移動中' if n == 1 else '轉鏡頭中') + ('（到邊界了）' if edge else '') + f'  手臂落後 {lag:.0f}°'
+        self.edge = edge
+        self.msg = {1: '同步中', 2: '前後移動'}.get(n, '轉回朝下') + ('（走不到，停住）' if edge else '') + f'  手臂落後 {lag:.0f}°'
         if low < FLOOR and low < self.arm.lowest(self.q):
             self.msg = '太靠近地面，停住（往上移）'
             return self.q
@@ -313,7 +320,7 @@ class Teleop:
 
 # ---------------------------------------------------------------- 對照視窗
 class Window:
-    """左：手腕鏡頭（黃十字 = 夾爪正下方會碰到桌面的地方）；右：從上往下看的地圖（上 = 手臂前方）"""
+    """左：手腕鏡頭（黃十字 = 夾爪現在指著桌面的哪裡）；右：從上往下看的地圖（上 = 手臂前方）"""
     W, H = 480, 360
     M = 700                                             # 地圖 1 公尺幾個像素
 
@@ -359,7 +366,7 @@ class Window:
         text = [('從上面看（上 = 前）', 'top view (up = forward)', (W + 10, 8), 18, (255, 255, 255))]
         left = [('手腕鏡頭', 'wrist camera', (10, 8), 18, (255, 255, 255))]
         for zh, en, (cx, cy) in (('前', 'F', (W // 2 - 9, 30)), ('後', 'B', (W // 2 - 9, H - 28)), ('左', 'L', (8, H // 2 - 12)), ('右', 'R', (W - 28, H // 2 - 12))):
-            left.append((zh, en, (cx, cy), 18, (0, 255, 255)))
+            left.append(({'前': '上', '後': '下'}.get(zh, zh), {'F': 'U', 'B': 'D'}.get(en, en), (cx, cy), 18, (0, 255, 255)))
             text.append((zh, en, (cx + W, cy), 18, (0, 255, 255)))
         self.base = self.put(img, text)
         lay = self.put(np.full((H, W, 3), 1, np.uint8), left)                        # 1 = 透明
@@ -379,19 +386,23 @@ class Window:
         if q is not None:
             tool = self.arm.fk(q, self.arm.tool_chain)[0]
             pc, Rc, _ = self.arm.fk(q)
-            c = Rc.T @ (np.array([tool[0], tool[1], 0.04]) - pc)                     # 夾爪落點 → 相機座標
+            look = Rc[:, 2]                                                          # 夾爪朝的方向
+            far = min((tool[2] - 0.04) / -look[2], 0.4) if look[2] < -0.1 else 0.4   # 沿著它走多遠碰到桌面
+            c = Rc.T @ (tool + look * max(far, 0) - pc)                              # 夾爪指著的點 → 相機座標
             if c[2] > 0.02:                                                          # 🧠 針孔投影：u = f·x/z
                 f = W / 2 / math.tan(1.1 / 2)
                 cv2.drawMarker(img, (int(np.clip(W / 2 + f * c[0] / c[2], 0, W - 1)), int(np.clip(H / 2 + f * c[1] / c[2], 0, H - 1))),
                                (0, 255, 255), cv2.MARKER_CROSS, 40, 3)
             u, v = self.xy(tool[0], tool[1])
             if tele.on:                                                              # 從按下去的地方畫箭頭到現在
-                z = (tool[0] - (pc - tele.p0)[0], tool[1] - (pc - tele.p0)[1])
-                cv2.circle(img, self.xy(*z), 6, (255, 255, 255), 2)
-                g = (z[0] + tele.d_f[0], z[1] + tele.d_f[1])
-                cv2.arrowedLine(img, self.xy(*z), self.xy(*g), (0, 255, 0), 3, tipLength=0.2)
+                z = tele.tool0
+                cv2.circle(img, self.xy(z[0], z[1]), 6, (255, 255, 255), 2)
+                if np.hypot(tool[0] - z[0], tool[1] - z[1]) > 0.01:
+                    cv2.arrowedLine(img, self.xy(z[0], z[1]), (u, v), (0, 255, 0), 3, tipLength=0.2)
+            tip = tool + look * 0.08                                                 # 藍線：夾爪往哪邊斜
+            cv2.line(img, (u, v), self.xy(tip[0], tip[1]), (255, 180, 60), 4)
             cv2.circle(img, (u, v), 11, (0, 255, 255), 3)
-        words = self.words(tele)
+        words = self.words(tele, None if q is None else self.arm.fk(q))
         if self.words_img[0] != words:                  # 文字有變才重畫
             bar = self.put(np.full((60, W * 2, 3), 30, np.uint8), [(*words, (12, 10), 30, (0, 255, 0) if tele.on else (180, 180, 180))])
             self.words_img = words, bar
@@ -399,17 +410,16 @@ class Window:
         return img
 
     @staticmethod
-    def words(tele):
+    def words(tele, cam):
         if tele.going:
             return '先走到起始姿勢，等一下...', 'moving to start...'
         if not tele.on:
-            return '手指按住手機 = 開始（現在的位置就是基準）', 'hold phone screen to start'
-        if tele.fingers >= 2:
-            return '兩指：原地轉鏡頭', 'rotating camera'
-        out = [(f'往{a if v > 0 else b} {abs(v) * 100:.0f} cm', f'{c if v > 0 else d} {abs(v) * 100:.0f}cm')
-               for v, a, b, c, d in zip(tele.d_f, '前左上', '後右下', ('fwd', 'left', 'up'), ('back', 'right', 'down')) if abs(v) >= 0.01]
-        edge = ('　到邊界了', '  EDGE') if '邊界' in tele.msg else ('', '')
-        return ('　'.join(o[0] for o in out) or '基準點（還沒移動）') + edge[0], ('  '.join(o[1] for o in out) or 'at zero') + edge[1]
+            return '手機放平、頂端朝前，一指按住 = 連上', 'phone flat, hold with 1 finger'
+        zh, en = {1: ('已連上', 'LINKED'), 2: ('兩指：前後', 'PUSH/PULL')}.get(tele.fingers, ('三指：轉回朝下', 'LEVEL'))
+        if cam is not None:
+            tilt = math.degrees(math.acos(np.clip(-cam[1][2, 2], -1, 1)))
+            zh, en = zh + f'　夾爪離朝下 {tilt:.0f}°', en + f'  tilt {tilt:.0f}'
+        return (zh + '　走不到，停住', en + '  LIMIT') if tele.edge else (zh, en)
 
     def put(self, img, text):
         cv2 = self.cv2
@@ -450,6 +460,7 @@ def main():
     ap.add_argument('--invert', action='store_true')
     ap.add_argument('--flip-y', action='store_true', help='手指往上拖、鏡頭卻往下時加這個')
     ap.add_argument('--scale', type=float, default=1.0)
+    ap.add_argument('--speed', type=float, default=1.0)
     a = ap.parse_args()
 
     import rclpy
