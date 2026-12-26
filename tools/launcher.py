@@ -245,6 +245,77 @@ def scan_cam(timeout=0.4):
 
 
 # ---------------------------------------------------------------------------
+# 示教器「控制」頁（12/26）：示教器按按鈕 → 這裡幫它按控制台的按鈕
+#   這裡每秒廣播「U,模擬有沒有在跑,文字」→ 示教器就知道控制台在哪
+#   示教器回「B,編號,按鈕名稱」（同一個送三次，看編號只做一次）
+#   只認 PENDANT_ACTIONS 裡的名稱，不會執行示教器（或區網上別人）送來的任意指令
+# ---------------------------------------------------------------------------
+PENDANT_PORT = 5005
+PENDANT_ACTIONS = {
+    'start_all': ('start_all',), 'clean': ('clean',),
+    'box1': ('boxes', '1'), 'box3': ('boxes', '3'), 'boxadd': ('boxes', '+1'), 'box0': ('boxes', '0'),
+    'grip_open': ('grip_open',), 'grip_close': ('grip_close',),
+    'locate': ('locate',), 'view_wrist': ('view_wrist',), 'view_det': ('view_det',),
+}
+
+
+def broadcast_addrs():
+    """跟 pendant_bridge.py 一樣：192.168.1.112 → 192.168.1.255"""
+    import socket
+    addrs = ['255.255.255.255']
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(('8.8.8.8', 80))
+            ip = s.getsockname()[0]
+        if not ip.startswith('127.'):
+            addrs.insert(0, ip.rsplit('.', 1)[0] + '.255')
+    except OSError:
+        pass
+    return addrs
+
+
+def sim_running():
+    if not shutil.which('tmux'):
+        return False
+    name = TITLES['start_all']
+    return name in windows() and busy(name)
+
+
+def pendant_hub(press, addrs=None):
+    """一直跑（放在背景執行緒）。press(按鈕, *參數) = 真的去按，回傳要顯示的文字"""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    s.bind(('0.0.0.0', 0))
+    s.settimeout(0.2)
+    last_beat, last_seq = 0.0, {}
+    while True:
+        if time.time() - last_beat > 1.0:
+            last_beat = time.time()
+            for a in addrs or broadcast_addrs():
+                try:
+                    s.sendto(f'U,{int(sim_running())},'.encode(), (a, PENDANT_PORT))
+                except OSError:
+                    pass
+        try:
+            data, who = s.recvfrom(256)
+        except OSError:                                            # 沒收到（timeout）
+            continue
+        part = data.decode(errors='ignore').strip().split(',')
+        if len(part) != 3 or part[0] != 'B' or part[2] not in PENDANT_ACTIONS:
+            continue
+        if last_seq.get(who[0]) == part[1]:                        # 同一次按的重送
+            continue
+        last_seq[who[0]] = part[1]
+        try:
+            msg = press(*PENDANT_ACTIONS[part[2]])
+        except Exception as e:                                     # 一個按鈕失敗，不要讓整個 hub 停掉
+            msg = f'失敗：{e}'
+        msg = msg.replace('\n', ' ')[:26]                          # 示教器一行大約放得下這麼多字
+        s.sendto(f'U,{int(sim_running())},{msg}'.encode(), who)
+
+
+# ---------------------------------------------------------------------------
 # 桌面捷徑
 # ---------------------------------------------------------------------------
 def install_shortcut():
@@ -347,7 +418,7 @@ def gui():
     btn(f, '夾爪打開', 'grip_open', 1, 0)
     btn(f, '夾爪合起來', 'grip_close', 1, 1)
     btn(f, '走到最大的方塊（goto_target）', 'goto', 2, 0, span=2)
-    ttk.Label(f, text='要自己選哪一個：用示教器「辨識」頁點方塊').grid(row=3, column=0, columnspan=2, padx=6, sticky='w')
+    ttk.Label(f, text='選哪一個：示教器「辨識」頁點方塊；「控制」頁有這些按鈕').grid(row=3, column=0, columnspan=2, padx=6, sticky='w')
 
     f = group('④ 模擬鏡頭', 0, right)
     btn(f, '環境相機畫面', 'view_sim', 0, 0)
@@ -390,6 +461,12 @@ def gui():
             root.after(0, update)
             time.sleep(8)
     threading.Thread(target=cam_loop, daemon=True).start()
+
+    def press(key, *a):                                            # 示教器按的
+        where = run_in_terminal(key, *a)
+        root.after(0, lambda: status.set(f'示教器按了：{TITLES.get(key, key)}  {where}'))
+        return where
+    threading.Thread(target=pendant_hub, args=(press,), daemon=True).start()
 
     f = group('⑥ 其他', 2, right)
     btn(f, 'build（rb）', 'build', 0, 0)
