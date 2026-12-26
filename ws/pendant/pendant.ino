@@ -152,6 +152,10 @@ const int MOVE_ROW1 = 246, MOVE_ROW2 = 284, MOVE_BH = 34;
 const int TEACH_MAX = 10;
 float teachPts[TEACH_MAX][3];
 int teachN = 0, playI = 0, playN = 0;
+// 辨識頁（v7，12/26）：影像是電腦畫好框的，這裡只顯示 + 座標 + 按鈕
+bool  detOk = false;                       // 電腦說「現在有看到物體」
+float detXYZ[3] = {0, 0, 0};               // 物體頂面位置（base_link，mm）
+const int DET_IMG_Y = 26, DET_ROW = 270, DET_BH = 50;
 const char* jogName[6] = {"X-", "X+", "Y-", "Y+", "Z-", "Z+"};
 
 // =====================================================================
@@ -653,7 +657,7 @@ void moveTouch(int x, int y) {                             // x 已經扣掉左�
 void drawCamPage() {
   view.fillScreen(TFT_BLACK);
   if (jpgLen) {
-    view.drawJpg(jpgBuf, jpgLen, 0, 10, 400, 300);
+    view.drawJpg(jpgBuf, jpgLen, 0, 20, 400, 300);     // 12/26：電腦會把影像放大到剛好 400×300，填滿到底
   } else {
     view.setFont(&fonts::efontTW_16);
     view.setTextColor(TFT_RED);
@@ -903,6 +907,58 @@ void drawSysPage() {
   line("可用 PSRAM",   String(ESP.getFreePsram() / 1024) + " KB", TFT_WHITE);
 }
 
+// =====================================================================
+//  分頁：辨識（v7）—— 電腦畫好框的 Gazebo 相機畫面 + 物體座標 + 走過去
+//  走過去跟任務頁一樣：先規劃 → 按「執行」才動（想看殘影就切到任務頁）
+// =====================================================================
+void drawDetectPage() {
+  view.fillScreen(TFT_BLACK);
+  if (jpgLen) view.drawJpg(jpgBuf, jpgLen, 0, DET_IMG_Y, 320, 240);
+  else {
+    view.setFont(&fonts::efontTW_16); view.setTextColor(TFT_RED);
+    view.drawString("等待辨識影像...", 90, 130);
+  }
+  view.setFont(&fonts::efontTW_16);                        // 右邊欄：座標
+  view.setTextDatum(top_left);
+  int x = 326;
+  if (detOk) {
+    const char* ax[3] = {"x", "y", "z"};
+    view.setTextColor(TFT_GREEN);
+    view.drawString("看到了", x, 34);
+    for (int k = 0; k < 3; k++) {
+      view.setTextColor(TFT_LIGHTGREY); view.drawString(ax[k], x, 70 + k * 50);
+      view.setTextColor(TFT_WHITE);     view.drawString(String(detXYZ[k] / 10, 1), x + 14, 70 + k * 50);
+      view.setTextColor(TFT_DARKGREY);  view.drawString("cm", x + 14, 90 + k * 50);
+    }
+  } else {
+    view.setTextColor(TFT_RED);
+    view.drawString("沒看到", x, 34);
+    view.setTextColor(TFT_DARKGREY);
+    view.drawString("x<17cm", x, 64);
+    view.drawString("別被手", x, 88);
+    view.drawString("臂擋住", x, 108);
+  }
+  drawButton(0,   DET_ROW, 133, DET_BH, "停止", TFT_RED);
+  drawButton(133, DET_ROW, 134, DET_BH, "走過去", detOk ? 0x02B5 : 0x2104, detOk ? TFT_WHITE : 0x528A);
+  if (planState == PS_OK)        drawButton(267, DET_ROW, 133, DET_BH, "執行", 0x0480);
+  else if (planState == PS_EXEC) drawButton(267, DET_ROW, 133, DET_BH, "執行中", 0x2104, TFT_YELLOW);
+  else                           drawButton(267, DET_ROW, 133, DET_BH, "執行", 0x2104, 0x528A);
+  String t = String("辨識  ") + planText();
+  title(t.c_str());
+}
+
+void detectTouch(int x, int y) {                           // x 已經扣掉左邊欄
+  if (y < DET_ROW) return;
+  if (x < 133)      { sendCmd("C"); planState = PS_IDLE; nG = 0; nPath = 0; }   // 停止 / 取消
+  else if (x < 267) { if (detOk) { sendCmd("K,goto"); planState = PS_PLANNING; } }
+  else if (planState == PS_OK) sendCmd("X");                                     // 規劃好了才能執行
+  dirty = true;
+}
+
+void sendPage() {                                          // 告訴電腦我在哪一頁（辨識頁才送畫框影像）
+  sendCmd(page == PG_DETECT ? "A,detect" : "A,other");
+}
+
 void render() {
   switch (page) {
     case PG_3D:    draw3DPage();    break;
@@ -910,7 +966,7 @@ void render() {
     case PG_DASH:  drawDashPage();  break;
     case PG_TASK:  drawTaskPage();  break;
     case PG_TEACH: drawTeachPage(); break;
-    case PG_DETECT:drawTodoPage("辨識", "相機畫面框出紅方塊", "顯示頂面法算出的座標", "按「走過去」手臂就過去"); break;
+    case PG_DETECT:drawDetectPage(); break;
     case PG_CAM:   drawCamPage();   break;
     case PG_JOINT: drawJointPage(); break;
     case PG_TOOL:  drawToolPage();  break;
@@ -962,6 +1018,9 @@ void handlePacket(char* buf) {
       for (int k = 0; k < 3; k++) teachPts[i][k] = v[1 + i * 3 + k];
   } else if (type == 'V' && n >= 2) {                     // 播放進度
     playI = (int)v[0]; playN = (int)v[1];
+  } else if (type == 'O' && n >= 1) {                     // 辨識結果：O,1,x,y,z（mm）或 O,0
+    detOk = v[0] > 0.5f && n >= 4;
+    if (detOk) for (int k = 0; k < 3; k++) detXYZ[k] = v[1 + k];
   } else if (type == 'W') {                               // 規劃路徑；「W,0」→ 清掉
     nPath = min(n / 3, 32);
     for (int i = 0; i < nPath; i++) for (int k = 0; k < 3; k++) pathPts[i][k] = v[i * 3 + k];
@@ -1046,7 +1105,7 @@ void handleTouch() {
     down = true; lx = x; ly = y;
     if (x < SIDE_W) {
       int p = constrain(y / (VIEW_H / PAGES), 0, PAGES - 1);
-      if (p != page) { page = p; drawSidebar(); dirty = true; }
+      if (p != page) { page = p; drawSidebar(); dirty = true; jpgLen = 0; sendPage(); }   // 換頁：舊影像不要留著
     } else if (page == PG_3D) {
       if (y >= BAR_Y) barAction(constrain((x - SIDE_W) / (VIEW_W / BAR_N), 0, BAR_N - 1));
       else dragging = true;
@@ -1062,6 +1121,8 @@ void handleTouch() {
     } else if (page == PG_TEACH) {
       if (y >= TASK_ROW1) teachTouch(x - SIDE_W, y);
       else dragging = true;
+    } else if (page == PG_DETECT) {
+      detectTouch(x - SIDE_W, y);
     } else if (page == PG_DASH) {                     // 儀表：點關節那一列 → 選取
       int row = (y - DROW_Y) / DROW_H;
       if (y >= DROW_Y && row < nJ && row < 6) { selJoint = (selJoint == row) ? -1 : row; dirty = true; }
@@ -1133,6 +1194,7 @@ void loop() {
     camFps  = camCount; camCount = 0;
     rateT = millis();
     dirty = true;
+    sendPage();                                        // 每秒報一次在哪頁（UDP 可能掉、電腦可能重開）
   }
 
   // 4. 觸控
@@ -1140,11 +1202,12 @@ void loop() {
 
   // 5. 重畫（最多每秒 15 次）
   static uint32_t lastDraw = 0;
-  bool want = dirty || (newData && page != PG_CAM) || (newJpg && page == PG_CAM);
+  bool camLike = page == PG_CAM || page == PG_DETECT;  // 有 JPEG 的頁：等新影像才重畫（解 JPEG 很花時間）
+  bool want = dirty || (newData && !camLike) || (newJpg && camLike);
   if (want && millis() - lastDraw > 66) {
     render();
     dirty = false; newData = false;
-    if (page == PG_CAM) newJpg = false;
+    if (camLike) newJpg = false;
     lastDraw = millis();
   }
 }

@@ -79,6 +79,8 @@ CAM_TOPIC = '/camera/image/compressed'      # 相機影像的 topic（ESP32-CAM 
 CAM_FPS = 6
 CAM_W, CAM_H = 400, 300
 JPEG_QUALITY = 60
+DET_TOPIC = '/locate_object/image/compressed'   # v7 辨識頁：locate_object 畫好框的 Gazebo 相機影像（12/26）
+DET_W, DET_H = 320, 240                     # 辨識頁的影像比較小，右邊留位置放座標
 
 GHOST_TIMEOUT = 20.0                        # RViz 規劃的目標姿態最多顯示幾秒
 PLAN_TIMEOUT = 120.0                        # 示教器規劃的結果最多保留幾秒（等你按執行）
@@ -423,6 +425,10 @@ class PendantBridge(Node):
 
         self.create_subscription(JointState, '/joint_states', self.on_joints, 10)
         self.create_subscription(CompressedImage, CAM_TOPIC, self.on_image, 1)
+        self.last_det = None                                  # 辨識頁的影像（畫好框的）
+        self.det_page_t = 0.0                                 # 示教器上次說「我在辨識頁」的時間
+        self.create_subscription(CompressedImage, DET_TOPIC, self.on_det_image, 1)
+        self.create_timer(0.2, self.send_det)                 # 辨識頁的座標 5 Hz
         self.create_subscription(Float64MultiArray, '/pendant/ghost', self.on_ghost_test, 10)
         self.last_goal, self.retried = None, False            # 規劃失敗時重試用
         self.target, self.target_t = None, 0.0                # locate_object 算出的物體位置（任務頁「走到物體」用）
@@ -649,6 +655,15 @@ class PendantBridge(Node):
                     self.on_hello(addr[0], int(float(cmd[1])) if len(cmd) > 1 else 0)
                 except ValueError:
                     pass
+                continue
+            if cmd[0] == 'A' and len(cmd) >= 2:            # v7：示教器現在在哪一頁（辨識頁才送畫框影像）
+                if cmd[1] == 'detect':
+                    if not self.on_detect():
+                        self.get_logger().info('示教器切到辨識頁')
+                    self.det_page_t = time.time()
+                    self.ensure_locate()                   # 辨識頁要有人在算
+                else:
+                    self.det_page_t = 0.0
                 continue
             if not HAS_MOVEIT:
                 self.set_status(S_NO_MOVEIT)
@@ -997,18 +1012,42 @@ class PendantBridge(Node):
     def on_image(self, msg):
         self.last_img = msg                                # 只留最新的一張
 
-    def send_image(self):
-        if self.last_img is None or not self.tcp:
+    def on_det_image(self, msg):
+        self.last_det = msg
+
+    def on_detect(self):
+        return time.time() - self.det_page_t < 3.0          # 示教器每秒回報一次，3 秒沒說就當作離開了
+
+    def send_det(self):
+        if not self.on_detect():
             return
-        buf = np.frombuffer(self.last_img.data, np.uint8)   # 收到的是 JPEG
-        img = cv2.imdecode(buf, cv2.IMREAD_COLOR)           # 解壓成影像
-        self.last_img = None
+        if self.target is not None and time.time() - self.target_t < 1.0:
+            x, y, z = self.target
+            self.tx(f'O,1,{x*1000:.1f},{y*1000:.1f},{z*1000:.1f}')
+        else:
+            self.tx('O,0')
+
+    def send_image(self):
+        if not self.tcp:
+            return
+        if self.on_detect():                                # 辨識頁：送畫好框的 Gazebo 影像
+            msg, W, H = self.last_det, DET_W, DET_H
+            self.last_det = None
+        else:                                               # 其他頁：送 ESP32-CAM 的影像
+            msg, W, H = self.last_img, CAM_W, CAM_H
+            self.last_img = None
+        if msg is None:
+            return
+        img = cv2.imdecode(np.frombuffer(msg.data, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             return
         h, w = img.shape[:2]
-        k = min(CAM_W / w, CAM_H / h, 1.0)                  # 縮到 400×300 以內，不放大
-        if k < 1.0:
-            img = cv2.resize(img, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA)
+        # 12/26：放大或縮小到「剛好填滿」W×H，比例不同就把多出來的切掉（以前只縮不放 → 右邊、下面有黑框）
+        k = max(W / w, H / h)
+        nw, nh = max(W, round(w * k)), max(H, round(h * k))
+        img = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_LINEAR)
+        x0, y0 = (nw - W) // 2, (nh - H) // 2
+        img = img[y0:y0 + H, x0:x0 + W]
         ok, jpg = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
         if ok:
             self.tcp_send(b'I', jpg.tobytes())
