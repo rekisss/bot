@@ -22,7 +22,8 @@ HERE = os.path.abspath(__file__)
 DISTRO = os.environ.get('WSL_DISTRO_NAME', 'Ubuntu-24.04')
 WS = 'conda deactivate 2>/dev/null; cd ~/ros2_ws && source install/setup.bash && '
 
-BOX_SDF = ('<sdf version="1.9"><model name="{n}"><static>true</static><link name="l">'
+BOX_SDF = ('<sdf version="1.9"><model name="{n}"><link name="l">'     # 12/26：拿掉 static，才夾得起來
+           '<inertial><mass>0.05</mass><inertia><ixx>1.3e-5</ixx><iyy>1.3e-5</iyy><izz>1.3e-5</izz></inertia></inertial>'
            '<collision name="c"><geometry><box><size>{a} {b} {c}</size></box></geometry></collision>'
            '<visual name="v"><geometry><box><size>{a} {b} {c}</size></box></geometry>'
            '<material><ambient>1 0 0 1</ambient><diffuse>1 0 0 1</diffuse></material></visual>'
@@ -69,12 +70,24 @@ def command_for(key, args):
         topic = args[0] if args else '/camera/image'
         return WS + f'ros2 topic hz {topic}'
     if key == 'box':
-        x, y, a, b, c = (args + ['0.1', '0.25', '0.04', '0.04', '0.04'][len(args):])[:5]
+        x, y, a, b, c = (args + ['0.30', '0.0', '0.04', '0.04', '0.04'][len(args):])[:5]
         name = f'red_{int(time.time()) % 100000}'
         sdf = BOX_SDF.format(n=name, a=a, b=b, c=c)
         z = float(c) / 2                          # 放在地上：中心高度 = 高的一半
         return WS + (f"ros2 run ros_gz_sim create -name {name} -x {x} -y {y} -z {z} -string '{sdf}' "
                      f"&& echo '✔ 放好紅方塊 {name}：位置 ({x}, {y})、大小 {a} × {b} × {c} m'")
+    if key == 'boxes':                            # 12/26：隨機放（3 = 清掉舊的放 3 個、+2 = 再多放 2 個、0 = 全清）
+        return WS + f'python3 ~/bot/tools/spawn_boxes.py {args[0] if args else 3}'
+    if key in ('grip_open', 'grip_close'):        # 12/26：臨時夾爪。0 = 合起來、0.03 = 打開（每根手指離中線幾公尺）
+        q = '0.03' if key == 'grip_open' else '0.0'
+        goal = ('{trajectory: {joint_names: [finger_left_joint, finger_right_joint], '
+                f'points: [{{positions: [{q}, {q}], time_from_start: {{sec: 1}}}}]}}}}')
+        return WS + ('ros2 action send_goal /gripper_controller/follow_joint_trajectory '
+                     f'control_msgs/action/FollowJointTrajectory "{goal}" | grep -E "accepted|rejected|error|status"')
+    if key == 'view_wrist':
+        return WS + 'ros2 run rqt_image_view rqt_image_view /wrist_camera/image'
+    if key == 'view_det':
+        return WS + 'python3 ~/bot/tools/view_compressed.py /locate_object/image/compressed'
     if key == 'locate':
         return WS + 'ros2 run r005_apps locate_object --ros-args -p use_sim_time:=true'
     if key == 'goto':
@@ -92,6 +105,8 @@ def command_for(key, args):
 TITLES = {      # 也是 tmux 分頁名稱：不要有空白
     'clean': '清理', 'start_all': 'Gazebo+MoveIt', 'cam': 'ESP32鏡頭', 'view_sim': '模擬相機畫面',
     'view_cam': 'ESP32畫面', 'hz': 'hz', 'box': '放紅方塊', 'locate': '辨識', 'goto': '走過去',
+    'boxes': '隨機方塊', 'grip_open': '夾爪', 'grip_close': '夾爪',
+    'view_wrist': '手腕鏡頭', 'view_det': '辨識畫面',
     'build': 'build', 'sync': '收工同步', 'shell': '終端機',
 }
 
@@ -124,7 +139,7 @@ def open_tab(key, *args):
 #   tmux 下面那排是分頁名稱：滑鼠點就能切換；Ctrl+B 再按 N = 下一頁
 # ---------------------------------------------------------------------------
 SESSION = 'r005'
-LONG = {'start_all', 'cam', 'view_sim', 'view_cam', 'locate', 'hz'}
+LONG = {'start_all', 'cam', 'view_sim', 'view_cam', 'view_wrist', 'view_det', 'locate', 'hz'}
 
 
 def tmux(*a, **kw):
@@ -288,36 +303,58 @@ def gui():
             status.set(f'{text}  {" ".join(a)}  {where}')
         ttk.Button(parent, text=text, command=go, width=18).grid(row=row, column=col, columnspan=span, **pad)
 
-    def group(title, row):
-        f = ttk.LabelFrame(root, text=title)
+    left, right = ttk.Frame(root), ttk.Frame(root)             # 12/26：按鈕變多，改成左右兩欄
+    left.grid(row=0, column=0, sticky='n')
+    right.grid(row=0, column=1, sticky='n')
+
+    def group(title, row, side=left):
+        f = ttk.LabelFrame(side, text=title)
         f.grid(row=row, column=0, padx=8, pady=6, sticky='ew')
         return f
 
     f = group('① 開工', 0)
     btn(f, '清理殘留程式', 'clean', 0, 0)
-    btn(f, 'Gazebo + MoveIt + RViz', 'start_all', 0, 1)
+    btn(f, 'Gazebo + MoveIt', 'start_all', 0, 1)
     ttk.Label(f, text='start_all 會一起開示教器橋接；開之前先按「清理」').grid(row=1, column=0, columnspan=2, padx=6, sticky='w')
 
-    f = group('② 模擬相機（步驟 11、12）', 1)
-    btn(f, '看模擬相機畫面', 'view_sim', 0, 0)
-    btn(f, '點雲 hz', 'hz', 0, 1, lambda: ['/camera/points'])
-    ttk.Label(f, text='紅方塊 x').grid(row=1, column=0, sticky='w', padx=6)
-    bx = ttk.Entry(f, width=8); bx.insert(0, '0.1'); bx.grid(row=1, column=0, sticky='e', padx=6)
-    ttk.Label(f, text='y').grid(row=1, column=1, sticky='w', padx=6)
-    by = ttk.Entry(f, width=8); by.insert(0, '0.25'); by.grid(row=1, column=1, sticky='e', padx=6)
-    sz = ttk.Frame(f); sz.grid(row=2, column=0, columnspan=2, sticky='w', padx=6)
-    ttk.Label(sz, text='大小（公尺）長').pack(side='left')
-    sa = ttk.Entry(sz, width=6); sa.insert(0, '0.04'); sa.pack(side='left')
-    ttk.Label(sz, text=' 寬').pack(side='left')
-    sb = ttk.Entry(sz, width=6); sb.insert(0, '0.04'); sb.pack(side='left')
-    ttk.Label(sz, text=' 高').pack(side='left')
-    sc = ttk.Entry(sz, width=6); sc.insert(0, '0.04'); sc.pack(side='left')
-    btn(f, '放紅方塊', 'box', 5, 0, lambda: [e.get().strip() for e in (bx, by, sa, sb, sc)])
-    btn(f, '辨識（locate_object）', 'locate', 5, 1)
-    btn(f, '手臂走過去（goto_target）', 'goto', 6, 0, span=2)
-    ttk.Label(f, text='相機只看得到 x < 0.17；手臂擋住方塊時辨識不會印').grid(row=7, column=0, columnspan=2, padx=6, sticky='w')
+    f = group('② 放方塊（模擬）', 1)
+    row0 = ttk.Frame(f); row0.grid(row=0, column=0, columnspan=2, sticky='w', padx=6, pady=4)
+    ttk.Label(row0, text='隨機放').pack(side='left')
+    nb = ttk.Spinbox(row0, from_=1, to=10, width=4); nb.set(3); nb.pack(side='left', padx=4)
+    ttk.Label(row0, text='個（夾爪碰得到、相機看得到的地方）').pack(side='left')
 
-    f = group('③ ESP32 鏡頭（步驟 16）', 2)
+    def count():
+        v = nb.get().strip()
+        return v if v.isdigit() else '3'
+    btn(f, '隨機放（清掉舊的）', 'boxes', 1, 0, lambda: [count()])
+    btn(f, '再多放（舊的留著）', 'boxes', 1, 1, lambda: ['+' + count()])
+    btn(f, '方塊全部清掉', 'boxes', 2, 0, lambda: ['0'], span=2)
+    ttk.Separator(f).grid(row=3, column=0, columnspan=2, sticky='ew', padx=6, pady=4)
+    xy = ttk.Frame(f); xy.grid(row=4, column=0, columnspan=2, sticky='w', padx=6)
+    entries = []
+    for text, val in (('指定位置 x', '0.30'), (' y', '0.0')):
+        ttk.Label(xy, text=text).pack(side='left')
+        e = ttk.Entry(xy, width=6); e.insert(0, val); e.pack(side='left'); entries.append(e)
+    sz = ttk.Frame(f); sz.grid(row=5, column=0, columnspan=2, sticky='w', padx=6)
+    for text in ('大小（公尺）長', ' 寬', ' 高'):
+        ttk.Label(sz, text=text).pack(side='left')
+        e = ttk.Entry(sz, width=6); e.insert(0, '0.04'); e.pack(side='left'); entries.append(e)
+    btn(f, '放在指定位置', 'box', 6, 0, lambda: [e.get().strip() for e in entries], span=2)
+
+    f = group('③ 辨識與夾爪', 2)
+    btn(f, '辨識（locate_object）', 'locate', 0, 0)
+    btn(f, '看辨識畫面（有框）', 'view_det', 0, 1)
+    btn(f, '夾爪打開', 'grip_open', 1, 0)
+    btn(f, '夾爪合起來', 'grip_close', 1, 1)
+    btn(f, '走到最大的方塊（goto_target）', 'goto', 2, 0, span=2)
+    ttk.Label(f, text='要自己選哪一個：用示教器「辨識」頁點方塊').grid(row=3, column=0, columnspan=2, padx=6, sticky='w')
+
+    f = group('④ 模擬鏡頭', 0, right)
+    btn(f, '環境相機畫面', 'view_sim', 0, 0)
+    btn(f, '手腕鏡頭畫面', 'view_wrist', 0, 1)
+    btn(f, '點雲 hz', 'hz', 1, 0, lambda: ['/camera/points'], span=2)
+
+    f = group('⑤ ESP32 鏡頭（實體，步驟 16）', 1, right)
     ttk.Label(f, text='IP（空白 = 自動找）').grid(row=0, column=0, sticky='w', padx=6)
     ip = ttk.Entry(f, width=16); ip.grid(row=0, column=1, sticky='ew', padx=6)
     btn(f, '開鏡頭 node', 'cam', 1, 0, lambda: [ip.get().strip()] if ip.get().strip() else [])
@@ -327,7 +364,7 @@ def gui():
     ttk.Checkbutton(f, text='鏡頭上線就自動開 node', variable=auto).grid(row=2, column=1, sticky='w', padx=6)
     cam_state = tk.StringVar(value='鏡頭：檢查中…')
     ttk.Label(f, textvariable=cam_state).grid(row=3, column=0, columnspan=2, sticky='w', padx=6)
-    ttk.Label(f, text='示教器相機頁會自動顯示鏡頭畫面（要先開 Gazebo+MoveIt，裡面有橋接程式）').grid(row=4, column=0, columnspan=2, sticky='w', padx=6)
+    ttk.Label(f, text='示教器相機頁現在看的是模擬手腕鏡頭（橋接 USE_SIM_CAM）').grid(row=4, column=0, columnspan=2, sticky='w', padx=6)
 
     import threading
 
@@ -341,7 +378,7 @@ def gui():
                 running = shutil.which('tmux') and tmux('has-session', '-t', SESSION).returncode == 0 \
                     and 'ESP32鏡頭' in windows() and busy('ESP32鏡頭')
                 if running:
-                    cam_state.set(f'鏡頭：{found} ✔ node 在跑（示教器相機頁有畫面）')
+                    cam_state.set(f'鏡頭：{found} ✔ node 在跑')
                 elif auto.get() and not (shutil.which('tmux') and tmux('has-session', '-t', SESSION).returncode == 0
                                          and 'ESP32鏡頭' in windows()):
                     run_in_terminal('cam', found)                  # 只在「還沒有那頁」時自動開，不會一直搶畫面
@@ -354,7 +391,7 @@ def gui():
             time.sleep(8)
     threading.Thread(target=cam_loop, daemon=True).start()
 
-    f = group('④ 其他', 3)
+    f = group('⑥ 其他', 2, right)
     btn(f, 'build（rb）', 'build', 0, 0)
     btn(f, '空白終端機', 'shell', 0, 1)
     def open_url(u):
@@ -372,7 +409,7 @@ def gui():
     msg = ttk.Entry(f, width=22); msg.insert(0, '今天做了什麼'); msg.grid(row=1, column=1, sticky='ew', padx=6)
     btn(f, '收工同步（sync.sh）', 'sync', 2, 0, lambda: msg.get().split(), span=2)
 
-    ttk.Label(root, textvariable=status, foreground='#555').grid(row=4, column=0, padx=8, pady=(0, 8), sticky='w')
+    ttk.Label(root, textvariable=status, foreground='#555').grid(row=1, column=0, columnspan=2, padx=8, pady=(0, 8), sticky='w')
     root.mainloop()
 
 
