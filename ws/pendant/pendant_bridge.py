@@ -104,7 +104,7 @@ READY_Q = [0.0026, -0.2550, -1.4500, 0.0141, -1.4539, 0.0115]        # 夾爪朝
                                                                      # 兩指夾爪轉 180° 一樣，不用每次多轉半圈，也不會貼著極限）
 DETOUR = 1.5                                # 規劃出來的路比「直接走」長 1.5 倍以上 → 重新規劃，挑最短的
 MAX_REPLAN = 2
-ABOVE = 0.05                                                         # 走到物體：停在頂面上方幾公尺
+ABOVE = 0.06                                                         # 走到物體：停在頂面上方幾公尺
 TEACH_FILE = os.path.expanduser('~/pendant/teach_points.json')       # 示教點存這裡（重開還在）
 TEACH_MAX = 10
 ARRIVE_TOL = math.radians(2.0)                                       # 播放：每個關節離目標 < 2° 才算到
@@ -478,6 +478,9 @@ class PendantBridge(Node):
         self.locate_proc = None                               # 「走到物體」時自動開的 locate_object
         self.goto_wait = None                                 # 等辨識結果的開始時間
         self.create_timer(0.3, self.goto_poll)
+        self.aim_next = None                                  # 走到上方後要對準的方塊
+        self.aim_proc, self.aim_t = None, 0.0                 # 正在對準的程式
+        self.create_timer(0.2, self.aim_poll)
         self.teach = []                                       # 示教點：每一點 = 6 個關節角（rad）
         try:
             self.teach = json.load(open(TEACH_FILE))[:TEACH_MAX]
@@ -769,6 +772,7 @@ class PendantBridge(Node):
         return g
 
     def start_plan(self, xyz, keep):
+        self.aim_next = None                               # 移動頁自己選的目標：不用對準
         if not self.move_ac.server_is_ready():
             self.get_logger().warn('連不到 move_group：先開 start_all.launch.py')
             self.set_status(S_NO_MOVEIT)
@@ -848,7 +852,7 @@ class PendantBridge(Node):
             self.execute()
 
     def execute(self):
-        if self.plan is None or self.exec_handle is not None:
+        if self.plan is None or self.exec_handle is not None or self.aim_proc is not None:
             return
         jt = self.plan.joint_trajectory
         start = dict(zip(jt.joint_names, jt.points[0].positions))
@@ -876,9 +880,46 @@ class PendantBridge(Node):
         self.exec_handle = gh
         gh.get_result_async().add_done_callback(self.on_exec_result)
 
+    def start_aim(self, o):
+        """12/27：走到方塊上方之後，張開夾爪、用手腕鏡頭對準 → 停在「準備夾」的位置（不往下夾）
+        做法跟自動夾放同一套：~/bot/tools/pick_place.py --aim"""
+        path = os.path.expanduser('~/bot/tools/pick_place.py')
+        if not os.path.exists(path):
+            self.get_logger().warn('找不到 ~/bot/tools/pick_place.py → 只走到上方，沒有對準')
+            return False
+        x, y, z = o['xyz']
+        log = open(os.path.expanduser('~/.ros/aim_from_pendant.log'), 'w')
+        self.aim_proc = subprocess.Popen(
+            ['/usr/bin/python3', path, '--no-window', f'--aim={x:.4f},{y:.4f},{z:.4f},{o["yaw"]:.4f}'],
+            stdout=log, stderr=subprocess.STDOUT)
+        self.aim_t = time.time()
+        self.get_logger().info('到上方了 → 張開夾爪、手腕鏡頭對準（log：~/.ros/aim_from_pendant.log）')
+        return True
+
+    def aim_poll(self):
+        if self.aim_proc is None:
+            return
+        code = self.aim_proc.poll()
+        if code is None:
+            if time.time() - self.aim_t > 40:              # Gazebo 很慢時也夠；再久就是卡住了
+                self.stop_aim()
+                self.set_status(S_EXEC_FAIL, -300)
+            return
+        self.aim_proc = None
+        self.set_status(S_DONE if code == 0 else S_EXEC_FAIL, 0 if code == 0 else -300)
+        self.get_logger().info('對準了，可以夾了' if code == 0 else f'沒有對準（{code}），看 ~/.ros/aim_from_pendant.log')
+
+    def stop_aim(self):
+        if self.aim_proc is not None:
+            self.aim_proc.terminate()
+            self.aim_proc = None
+
     def on_exec_result(self, fut):
         val = fut.result().result.error_code.val
         self.exec_handle = None
+        o, self.aim_next = self.aim_next, None
+        if val == MoveItErrorCodes.SUCCESS and o is not None and self.start_aim(o):
+            return                                         # 還沒完：對準完才顯示「完成」
         self.set_status(S_DONE if val == MoveItErrorCodes.SUCCESS else S_EXEC_FAIL, val)
         self.get_logger().info('執行完成' if val == MoveItErrorCodes.SUCCESS else f'執行失敗（{val}）')
         if self.play is not None:
@@ -895,6 +936,8 @@ class PendantBridge(Node):
         self.pending = None
         self.plan = None
         self.goto_wait = None
+        self.aim_next = None
+        self.stop_aim()
         self.stop_play()
         self.seq += 1
         if self.exec_handle is not None:
@@ -1015,8 +1058,9 @@ class PendantBridge(Node):
         return g
 
     def task(self, name, args=()):
-        if self.exec_handle is not None or self.planning:
+        if self.exec_handle is not None or self.planning or self.aim_proc is not None:
             return
+        self.aim_next = None
         if not self.move_ac.server_is_ready():
             self.set_status(S_NO_MOVEIT)
             return
@@ -1047,6 +1091,7 @@ class PendantBridge(Node):
                 self.get_logger().info(f'找到 {len(sols)} 種手臂姿勢，選最近的（最多轉 {turn:.0f}° 的關節）')
             self.get_logger().info(f'走到物體：({x:.3f}, {y:.3f}, {z:.3f}) 上方 {ABOVE * 100:.0f} cm，'
                                    f'方塊轉 {math.degrees(o["yaw"]):.0f}°')
+            self.aim_next = o                              # 執行完接著對準
             self.send_plan(goals[0], alts=goals[1:])
             return
         else:
@@ -1127,6 +1172,7 @@ class PendantBridge(Node):
             self.tx('V,0,0')
             self.set_status(S_DONE)
             return
+        self.aim_next = None
         self.tx(f'V,{self.play + 1},{len(self.teach)}')
         self.get_logger().info(f'播放第 {self.play + 1}/{len(self.teach)} 點')
         self.send_plan(self.joint_goal(self.teach[self.play]))
@@ -1214,6 +1260,7 @@ def main():
         pass
     finally:
         node.drop_tcp()
+        node.stop_aim()
         if node.locate_proc is not None and node.locate_proc.poll() is None:
             node.locate_proc.terminate()                   # 自動開的辨識一起關
         node.destroy_node()
