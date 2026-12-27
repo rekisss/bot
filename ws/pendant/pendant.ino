@@ -1,6 +1,12 @@
 // =====================================================================
-//  機械手臂示教器 v6  —  ESP32-S3 (N16R8) + 4 吋 ST7796 觸控螢幕
-//  分頁：3D / 移動（MoveIt）/ 相機 / 關節 / 末端 / 系統
+//  機械手臂示教器 v7  —  ESP32-S3 (N16R8) + 4 吋 ST7796 觸控螢幕
+//  分頁：3D / 相機 / 儀表 / 任務 / 示教 / 辨識 / 控制
+//
+//  v7.2（12/26 晚）：新增「控制」頁 = 電腦上「r005 控制台」的按鈕（控制台視窗要開著）
+//
+//  v7（12/22）：作者覺得只有 3D、相機常用 → 關節／末端／系統合併成「儀表」一頁；
+//      新增 任務（快捷鍵）、示教（記錄＋重播）、辨識（步驟 12）三頁，一頁一頁做（還沒做的先顯示說明）。
+//      舊的「移動」頁程式碼還留著，任務頁會用到。
 //
 //  v6：自動連線 —— 橋接程式廣播「D」找示教器，這裡回「H,三角形數」，
 //      電腦就知道我的 IP、會自動連上並傳網格。插電幾秒就有畫面，不用改任何 IP。
@@ -80,9 +86,11 @@ WiFiClient bulk;
 
 // ===== 版面 =====
 const int SIDE_W = 80, VIEW_W = 400, VIEW_H = 320;
-enum { PG_3D, PG_MOVE, PG_CAM, PG_JOINT, PG_TOOL, PG_SYS, PAGES };
-const char* pageName[PAGES] = {"3D", "移動", "相機", "關節", "末端", "系統"};
-int page = PG_SYS;                         // 開機先顯示系統頁（看得到連線狀態）
+enum { PG_3D, PG_CAM, PG_DASH, PG_TASK, PG_TEACH, PG_DETECT, PG_CTRL, PAGES,
+       PG_MOVE, PG_JOINT, PG_TOOL, PG_SYS };   // PAGES 後面的是舊頁面：程式還在，但左邊欄不顯示
+const char* pageName[PAGES] = {"3D", "相機", "儀表", "任務", "示教", "辨識", "控制"};
+const char* FW_VERSION = "v7.2";           // 顯示在儀表頁標題，看得出有沒有燒到新版
+int page = PG_DASH;                        // 開機先看儀表（連線狀態一眼就知道）
 bool dirty = true;
 
 // ===== 從 ROS 2 收到的資料 =====
@@ -143,6 +151,20 @@ bool  planRelaxed = false;                 // 姿態有沒有放寬
 float pathPts[32][3];                      // 規劃路徑（末端走過的點）
 int   nPath = 0;
 const int MOVE_ROW1 = 246, MOVE_ROW2 = 284, MOVE_BH = 34;
+// 示教頁（v7）：點存在電腦上，這裡只拿來畫
+const int TEACH_MAX = 10;
+float teachPts[TEACH_MAX][3];
+int teachN = 0, playI = 0, playN = 0;
+// 辨識頁（v7，12/26）：影像是電腦畫好框的，這裡只顯示 + 座標 + 按鈕
+const int DET_MAX = 8;                     // 12/26 晚：可以同時看到好幾個，用手指點要夾哪一個
+int   detN = 0;                            // 現在看到幾個
+float detXYZ[DET_MAX][3];                  // 每個物體頂面位置（base_link，mm）
+int   detBox[DET_MAX][4];                  // 每個物體在影像上的框（u v w h，像素）
+int   detWhy = 1;                          // 沒看到的原因：1 = 辨識程式沒送資料、2 = 畫面上沒有紅色
+int   detSel = -1;                         // 選了第幾個（-1 = 還沒選）
+float selXY[2] = {0, 0};                   // 選的那個的 x, y（mm）：下一筆資料進來時用它重新對上
+bool  detOk = false;                       // 有沒有選到、而且還看得到
+const int DET_IMG_Y = 26, DET_ROW = 270, DET_BH = 50;
 const char* jogName[6] = {"X-", "X+", "Y-", "Y+", "Z-", "Z+"};
 
 // =====================================================================
@@ -560,6 +582,7 @@ String planText() {
       if (c == -12)  return "目標會碰撞";
       if (c == -6)   return "規劃逾時";
       if (c == -100) return "手臂動過了，請重新規劃";
+      if (c == -200) return "沒看到物體（被手臂擋住？）";
       return String("規劃失敗 ") + String(c);
     }
     case PS_EXEC:      return "執行中...";
@@ -643,7 +666,7 @@ void moveTouch(int x, int y) {                             // x 已經扣掉左�
 void drawCamPage() {
   view.fillScreen(TFT_BLACK);
   if (jpgLen) {
-    view.drawJpg(jpgBuf, jpgLen, 0, 10, 400, 300);
+    view.drawJpg(jpgBuf, jpgLen, 0, 20, 400, 300);     // 12/26：電腦會把影像放大到剛好 400×300，填滿到底
   } else {
     view.setFont(&fonts::efontTW_16);
     view.setTextColor(TFT_RED);
@@ -717,6 +740,156 @@ void drawToolPage() {
   view.setTextSize(1);
 }
 
+
+
+// =====================================================================
+//  分頁：任務（v7）—— 大按鈕，一樣「先規劃 → 看青色殘影 → 按執行才動」
+// =====================================================================
+const int TASK_ROW1 = 204, TASK_ROW2 = 260, TASK_BH1 = 52, TASK_BH2 = 56;
+
+void drawTaskPage() {
+  viewCY = 100; sceneBottom = TASK_ROW1;
+  drawScene();                                             // 上半部：3D + 目標殘影
+  drawButton(0,   TASK_ROW1, 133, TASK_BH1, "回原點",   0x2104);
+  drawButton(133, TASK_ROW1, 134, TASK_BH1, "夾爪朝下", 0x2104);
+  drawButton(267, TASK_ROW1, 133, TASK_BH1, "辨識+走過去", 0x02B5);
+  drawButton(0,   TASK_ROW2, 133, TASK_BH2, "停止", TFT_RED);
+  if (planState == PS_OK)        drawButton(133, TASK_ROW2, 267, TASK_BH2, "執行（看過殘影再按）", 0x0480);
+  else if (planState == PS_EXEC) drawButton(133, TASK_ROW2, 267, TASK_BH2, "執行中...", 0x2104, TFT_YELLOW);
+  else                           drawButton(133, TASK_ROW2, 267, TASK_BH2, "執行", 0x2104, 0x528A);
+  String t = String("任務  ") + planText();
+  title(t.c_str());
+}
+
+void taskTouch(int x, int y) {                             // x 已經扣掉左邊欄
+  if (y >= TASK_ROW2) {
+    if (x < 133) { sendCmd("C"); planState = PS_IDLE; nG = 0; nPath = 0; }        // 停止 / 取消
+    else if (planState == PS_OK) sendCmd("X");                                   // 執行
+  } else if (y >= TASK_ROW1) {
+    int b = constrain(x / 133, 0, 2);
+    const char* k[3] = {"K,home", "K,ready", "K,goto"};
+    sendCmd(k[b]);
+    planState = PS_PLANNING;
+  }
+  dirty = true;
+}
+
+// =====================================================================
+//  分頁：示教（v7）—— 記錄現在的姿勢 → 存好幾點 → 播放（依序走一遍）
+//  點存在電腦上（~/pendant/teach_points.json），重開還在
+// =====================================================================
+void drawTeachPoints() {
+  int px = 0, py = 0; bool have = false;
+  for (int i = 0; i < teachN; i++) {
+    int sx, sy; float d;
+    if (!project(teachPts[i], sx, sy, d)) { have = false; continue; }
+    if (have) view.drawLine(px, py, sx, sy, 0xF81F);       // 洋紅色：點跟點連線
+    bool cur = playN > 0 && i == playI - 1;
+    view.fillCircle(sx, sy, cur ? 7 : 5, cur ? TFT_YELLOW : 0xF81F);
+    view.setFont(&fonts::Font0); view.setTextSize(1);
+    view.setTextColor(TFT_WHITE);
+    view.setCursor(sx + 7, sy - 4); view.print(i + 1);
+    px = sx; py = sy; have = true;
+  }
+}
+
+void drawTeachPage() {
+  viewCY = 100; sceneBottom = TASK_ROW1;
+  drawScene();
+  drawTeachPoints();
+  drawButton(0,   TASK_ROW1, 133, TASK_BH1, "記錄這點", 0x02B5);
+  drawButton(133, TASK_ROW1, 134, TASK_BH1, "刪最後一點", 0x2104);
+  drawButton(267, TASK_ROW1, 133, TASK_BH1, "全部清空", 0x2104);
+  drawButton(0,   TASK_ROW2, 133, TASK_BH2, "停止", TFT_RED);
+  if (playN > 0)        drawButton(133, TASK_ROW2, 267, TASK_BH2, (String("播放中 ") + playI + "/" + playN).c_str(), 0x2104, TFT_YELLOW);
+  else if (teachN > 0)  drawButton(133, TASK_ROW2, 267, TASK_BH2, (String("播放 ") + teachN + " 點").c_str(), 0x0480);
+  else                  drawButton(133, TASK_ROW2, 267, TASK_BH2, "播放（先記錄）", 0x2104, 0x528A);
+  String t = String("示教 ") + teachN + " 點  " + (playN > 0 ? String("") : planText());
+  title(t.c_str());
+}
+
+void teachTouch(int x, int y) {
+  if (y >= TASK_ROW2) {
+    if (x < 133) { sendCmd("C"); planState = PS_IDLE; playN = 0; }
+    else if (teachN > 0 && playN == 0) { sendCmd("R,play"); planState = PS_PLANNING; }
+  } else if (y >= TASK_ROW1) {
+    int b = constrain(x / 133, 0, 2);
+    const char* k[3] = {"R,add", "R,del", "R,clear"};
+    sendCmd(k[b]);
+  }
+  dirty = true;
+}
+
+// =====================================================================
+//  分頁：儀表（v7）—— 關節 + 末端 + 系統 合併成一頁
+//  上：6 個關節（角度 + 長條，接近極限變紅，點一下選取 → 3D 頁高亮）
+//  下：tool0 位置／姿態、連線燈號
+// =====================================================================
+const int DROW_Y = 30, DROW_H = 32;
+
+void dot(int x, int y, bool ok) { view.fillCircle(x, y, 5, ok ? TFT_GREEN : TFT_RED); }
+
+void drawDashPage() {
+  view.fillScreen(TFT_BLACK);
+  title((String("儀表 ") + FW_VERSION + (selJoint >= 0 ? "（再點一次取消選取）" : "")).c_str());
+  view.setFont(&fonts::Font0);
+  view.setTextSize(2);
+  const int bx = 140, bw = 250;
+  if (nJ == 0) {
+    view.setFont(&fonts::efontTW_16); view.setTextColor(TFT_RED);
+    view.drawString("等待電腦連線...", 130, 100);
+  }
+  for (int i = 0; i < nJ; i++) {
+    int y = DROW_Y + i * DROW_H;
+    bool sel = (i == selJoint), warn = nearLimit(i);
+    if (sel) view.fillRect(0, y, VIEW_W, DROW_H - 2, 0x0926);
+    view.setTextColor(warn ? TFT_RED : TFT_WHITE);
+    view.setCursor(6, y + 8);
+    view.printf("J%d%7.1f", i + 1, joints[i]);
+    float lo = -180, hi = 180;
+    if (hasLimit && jHi[i] - jLo[i] <= 720 && jHi[i] > jLo[i]) { lo = jLo[i]; hi = jHi[i]; }
+    auto toX = [&](float a) { return bx + (int)((constrain(a, lo, hi) - lo) / (hi - lo) * bw); };
+    int x0 = toX(0), xv = toX(joints[i]);
+    view.drawRect(bx - 1, y + 5, bw + 2, 20, TFT_DARKGREY);
+    view.fillRect(min(x0, xv), y + 6, abs(xv - x0) + 1, 18, warn ? TFT_RED : (sel ? TFT_CYAN : TFT_GREEN));
+    view.drawFastVLine(x0, y + 2, 26, TFT_WHITE);
+  }
+  int y = DROW_Y + 6 * DROW_H + 4;                         // 下半部
+  view.drawFastHLine(0, y - 3, VIEW_W, TFT_DARKGREY);
+  view.setTextSize(2);
+  view.setTextColor(TFT_GREEN);
+  view.setCursor(6, y + 2);
+  if (hasEE) view.printf("XYZ %5.0f %5.0f %5.0f mm", ee[0], ee[1], ee[2]);
+  else       view.print("XYZ  --");
+  view.setTextColor(TFT_YELLOW);
+  view.setCursor(6, y + 22);
+  if (hasEE) view.printf("RPY %5.0f %5.0f %5.0f deg", ee[3], ee[4], ee[5]);
+  else       view.print("RPY  --");
+
+  bool online = millis() - lastPkt < 1000, tcpOk = bulk && bulk.connected();
+  view.setFont(&fonts::efontTW_16); view.setTextSize(1);
+  int sy = y + 46;
+  dot(12, sy + 8, online);  view.setTextColor(TFT_LIGHTGREY); view.drawString("ROS", 22, sy);
+  dot(72, sy + 8, tcpOk);   view.drawString("網格/影像", 82, sy);
+  dot(172, sy + 8, camFps > 0); view.drawString(String("相機 ") + camFps + " fps", 182, sy);
+  view.setTextColor(TFT_DARKGREY);
+  view.drawString(WiFi.localIP().toString(), 290, sy);
+  view.setTextSize(1);
+}
+
+// 還沒做的頁面：先告訴自己這頁要做什麼
+void drawTodoPage(const char* name, const char* l1, const char* l2, const char* l3) {
+  view.fillScreen(TFT_BLACK);
+  title(name);
+  view.setFont(&fonts::efontTW_16);
+  view.setTextColor(TFT_LIGHTGREY);
+  view.drawString(l1, 12, 60);
+  view.drawString(l2, 12, 90);
+  view.drawString(l3, 12, 120);
+  view.setTextColor(TFT_DARKGREY);
+  view.drawString("（下一版韌體）", 12, 170);
+}
+
 // =====================================================================
 //  分頁 5：系統
 // =====================================================================
@@ -743,10 +916,164 @@ void drawSysPage() {
   line("可用 PSRAM",   String(ESP.getFreePsram() / 1024) + " KB", TFT_WHITE);
 }
 
+// =====================================================================
+//  分頁：辨識（v7）—— 電腦畫好框的 Gazebo 相機畫面 + 物體座標 + 走過去
+//  走過去跟任務頁一樣：先規劃 → 按「執行」才動（想看殘影就切到任務頁）
+// =====================================================================
+void drawDetectPage() {
+  view.fillScreen(TFT_BLACK);
+  if (jpgLen) view.drawJpg(jpgBuf, jpgLen, 0, DET_IMG_Y, 320, 240);
+  else {
+    view.setFont(&fonts::efontTW_16); view.setTextColor(TFT_RED);
+    view.drawString("等待辨識影像...", 90, 130);
+  }
+  if (detOk) {                                             // 選中的那個：黃色粗框
+    int* b = detBox[detSel];
+    for (int k = 0; k < 3; k++)
+      view.drawRect(b[0] - 2 - k, DET_IMG_Y + b[1] - 2 - k, b[2] + 4 + 2 * k, b[3] + 4 + 2 * k, TFT_YELLOW);
+  }
+  view.setFont(&fonts::efontTW_16);                        // 右邊欄
+  view.setTextDatum(top_left);
+  int x = 326;
+  view.setTextColor(detN ? TFT_GREEN : TFT_RED);
+  view.drawString(String("看到 ") + detN + " 個", x, 30);
+  if (detOk) {
+    const char* ax[3] = {"x", "y", "z"};
+    view.setTextColor(TFT_YELLOW);
+    view.drawString(String("選第 ") + (detSel + 1) + " 個", x, 54);
+    for (int k = 0; k < 3; k++) {
+      view.setTextColor(TFT_LIGHTGREY); view.drawString(ax[k], x, 84 + k * 44);
+      view.setTextColor(TFT_WHITE);     view.drawString(String(detXYZ[detSel][k] / 10, 1), x + 14, 84 + k * 44);
+      view.setTextColor(TFT_DARKGREY);  view.drawString("cm", x + 14, 102 + k * 44);
+    }
+  } else if (detN) {
+    view.setTextColor(TFT_YELLOW);
+    view.drawString("點畫面", x, 60);
+    view.drawString("選一個", x, 80);
+  } else {
+    view.setTextColor(TFT_DARKGREY);
+    const char* why[2][3] = {{"辨識程", "式還沒", "開好"}, {"畫面上", "沒有紅", "色方塊"}};
+    for (int k = 0; k < 3; k++) view.drawString(why[detWhy == 2 ? 1 : 0][k], x, 60 + k * 20);
+  }
+  drawButton(0,   DET_ROW, 133, DET_BH, "停止", TFT_RED);
+  drawButton(133, DET_ROW, 134, DET_BH, "走過去", detOk ? 0x02B5 : 0x2104, detOk ? TFT_WHITE : 0x528A);
+  if (planState == PS_OK)        drawButton(267, DET_ROW, 133, DET_BH, "執行", 0x0480);
+  else if (planState == PS_EXEC) drawButton(267, DET_ROW, 133, DET_BH, "執行中", 0x2104, TFT_YELLOW);
+  else                           drawButton(267, DET_ROW, 133, DET_BH, "執行", 0x2104, 0x528A);
+  String t = String("辨識  ") + planText();
+  title(t.c_str());
+}
+
+void selectAt(int px, int py) {                            // 點影像：選框框裡、或中心最近的那個
+  int best = -1; long bestD = 45L * 45L;                   // 離中心 45 像素以內才算
+  for (int i = 0; i < detN; i++) {
+    int* b = detBox[i];
+    if (px >= b[0] - 8 && px <= b[0] + b[2] + 8 && py >= b[1] - 8 && py <= b[1] + b[3] + 8) { best = i; break; }
+    long dx = px - (b[0] + b[2] / 2), dy = py - (b[1] + b[3] / 2);
+    if (dx * dx + dy * dy < bestD) { bestD = dx * dx + dy * dy; best = i; }
+  }
+  if (best >= 0) {
+    detSel = best; detOk = true;
+    selXY[0] = detXYZ[best][0]; selXY[1] = detXYZ[best][1];
+    planState = PS_IDLE;                                   // 換目標：舊的規劃不算了
+  }
+}
+
+void detectTouch(int x, int y) {                           // x 已經扣掉左邊欄
+  if (y < DET_ROW) {
+    if (x < 320 && y >= DET_IMG_Y && y < DET_IMG_Y + 240) selectAt(x, y - DET_IMG_Y);
+    dirty = true;
+    return;
+  }
+  if (x < 133)      { sendCmd("C"); planState = PS_IDLE; nG = 0; nPath = 0; }   // 停止 / 取消
+  else if (x < 267) {
+    if (detOk) {
+      char b[48];
+      snprintf(b, sizeof(b), "K,goto,%.0f,%.0f", selXY[0], selXY[1]);         // 告訴電腦選的是哪一個
+      sendCmd(b); planState = PS_PLANNING;
+    }
+  }
+  else if (planState == PS_OK) sendCmd("X");                                     // 規劃好了才能執行
+  dirty = true;
+}
+
+// =====================================================================
+//  分頁：控制（12/26）—— 電腦「r005 控制台」的按鈕搬過來
+//  示教器只送按鈕名稱，真正的指令在電腦的 tools/launcher.py（PENDANT_ACTIONS）
+//  控制台視窗要開著才有用；Gazebo 還沒開也能按（所以可以從這裡開機）
+// =====================================================================
+IPAddress hubIP;                           // 控制台的位址（它每秒廣播一次「U」）
+uint16_t  hubPort = 0;
+uint32_t  hubT = 0;                        // 上次收到控制台的時間
+bool      hubSim = false;                  // Gazebo + MoveIt 有沒有在跑
+char      hubMsg[96] = "";                 // 控制台回的話
+uint32_t  cleanT = 0;                      // 「清理」要按兩次，記第一次的時間
+
+struct CtrlBtn { const char* label; const char* action; uint16_t color; };
+const CtrlBtn CTRL[12] = {
+  {"開 Gazebo", "start_all", 0x0480}, {"清理(關全部)", "clean",     0x8000}, {"停止手臂", "",           0xF800},
+  {"放 1 個",   "box1",      0x02B5}, {"放 3 個",      "box3",      0x02B5}, {"再多 1 個", "boxadd",   0x02B5},
+  {"清掉方塊",  "box0",      0x2104}, {"夾爪打開",     "grip_open", 0x01CF}, {"夾爪合起", "grip_close", 0x01CF},
+  {"開辨識",    "locate",    0x2104}, {"電腦看手腕",   "view_wrist",0x2104}, {"電腦看辨識", "view_det", 0x2104},
+};
+const int CTRL_Y = 30, CTRL_H = 62, CTRL_W = 133;
+
+bool hubOnline() { return hubPort && millis() - hubT < 5000; }
+
+void handleHub(char* buf) {                                // U,模擬有沒有在跑(0/1),文字（沒有新的話就是空的）
+  hubT = millis();
+  hubSim = buf[2] == '1';
+  char* msg = strchr(buf + 2, ',');
+  if (msg && msg[1]) { strncpy(hubMsg, msg + 1, sizeof(hubMsg) - 1); hubMsg[sizeof(hubMsg) - 1] = 0; }
+  if (page == PG_CTRL) dirty = true;
+}
+
+void drawCtrlPage() {
+  view.fillScreen(TFT_BLACK);
+  bool on = hubOnline(), arm = millis() - cleanT < 3000 && cleanT;
+  for (int i = 0; i < 12; i++) {
+    bool stop = i == 2;                                    // 停止手臂走橋接，不用控制台
+    const char* label = (i == 1 && arm) ? "再按一次" : CTRL[i].label;
+    drawButton((i % 3) * CTRL_W, CTRL_Y + (i / 3) * CTRL_H, CTRL_W, CTRL_H - 4, label,
+               (on || stop) ? CTRL[i].color : 0x2104, (on || stop) ? TFT_WHITE : 0x528A);
+  }
+  view.setFont(&fonts::efontTW_16);
+  view.setTextDatum(top_left);
+  view.setTextColor(on ? TFT_YELLOW : TFT_RED);
+  view.drawString(on ? hubMsg : "請在電腦開「r005 控制台」", 8, 290);
+  title(!on ? "控制  控制台沒開" : hubSim ? "控制  模擬在跑" : "控制  模擬沒開");
+}
+
+void ctrlTouch(int x, int y) {
+  int row = (y - CTRL_Y) / CTRL_H, i = row * 3 + constrain(x / CTRL_W, 0, 2);
+  if (y < CTRL_Y || row > 3) return;
+  dirty = true;
+  if (i == 2) { sendCmd("C"); planState = PS_IDLE; playN = 0; nG = 0; nPath = 0; return; }
+  if (!hubOnline()) return;
+  if (i == 1 && !(cleanT && millis() - cleanT < 3000)) { cleanT = millis(); return; }   // 清理會關掉全部：3 秒內按第二次才算
+  cleanT = 0;
+  char b[40];
+  snprintf(b, sizeof(b), "B,%lu,%s", (unsigned long)millis(), CTRL[i].action);
+  for (int k = 0; k < 3; k++) {                            // UDP 會掉 → 送三次，電腦看編號只做一次
+    udp.beginPacket(hubIP, hubPort); udp.print(b); udp.endPacket();
+    delay(5);
+  }
+  snprintf(hubMsg, sizeof(hubMsg), "送出：%s", CTRL[i].label);
+}
+
+void sendPage() {                                          // 告訴電腦我在哪一頁（辨識頁才送畫框影像）
+  sendCmd(page == PG_DETECT ? "A,detect" : "A,other");
+}
+
 void render() {
   switch (page) {
     case PG_3D:    draw3DPage();    break;
     case PG_MOVE:  drawMovePage();  break;
+    case PG_DASH:  drawDashPage();  break;
+    case PG_TASK:  drawTaskPage();  break;
+    case PG_TEACH: drawTeachPage(); break;
+    case PG_DETECT:drawDetectPage(); break;
+    case PG_CTRL:  drawCtrlPage();   break;
     case PG_CAM:   drawCamPage();   break;
     case PG_JOINT: drawJointPage(); break;
     case PG_TOOL:  drawToolPage();  break;
@@ -792,6 +1119,34 @@ void handlePacket(char* buf) {
     planVal = n > 1 ? v[1] : 0;
     planRelaxed = n > 2 && v[2] > 0.5f;
     if (planState == PS_DONE) resetTarget();               // 到了 → 目標點跟著末端
+  } else if (type == 'P' && n >= 1) {                     // 示教點（tool0 位置）
+    teachN = constrain((int)v[0], 0, TEACH_MAX);
+    for (int i = 0; i < teachN && 1 + i * 3 + 2 < n; i++)
+      for (int k = 0; k < 3; k++) teachPts[i][k] = v[1 + i * 3 + k];
+  } else if (type == 'V' && n >= 2) {                     // 播放進度
+    playI = (int)v[0]; playN = (int)v[1];
+  } else if (type == 'O' && n >= 1) {                     // 辨識結果：O,個數,每個 x y z（mm）u v w h（像素）
+    detN = constrain((int)v[0], 0, DET_MAX);
+    if (n < 1 + detN * 7) detN = (n - 1) / 7;
+    for (int i = 0; i < detN; i++) {
+      for (int k = 0; k < 3; k++) detXYZ[i][k] = v[1 + i * 7 + k];
+      for (int k = 0; k < 4; k++) detBox[i][k] = (int)v[1 + i * 7 + 3 + k];
+    }
+    // 選過的那個：用 x, y 找回來（順序可能變），離 3 cm 以內才算同一個
+    detOk = false;
+    if (detSel >= 0) {
+      int best = -1; float bd = 30;
+      for (int i = 0; i < detN; i++) {
+        float d = hypotf(detXYZ[i][0] - selXY[0], detXYZ[i][1] - selXY[1]);
+        if (d < bd) { bd = d; best = i; }
+      }
+      if (best >= 0) { detSel = best; detOk = true; selXY[0] = detXYZ[best][0]; selXY[1] = detXYZ[best][1]; }
+    }
+    if (!detOk && detN == 1) {                             // 只有一個 → 直接選它
+      detSel = 0; detOk = true; selXY[0] = detXYZ[0][0]; selXY[1] = detXYZ[0][1];
+    }
+  } else if (type == 'N' && n >= 1) {                     // 辨識沒看到的原因
+    detWhy = (int)v[0];
   } else if (type == 'W') {                               // 規劃路徑；「W,0」→ 清掉
     nPath = min(n / 3, 32);
     for (int i = 0; i < nPath; i++) for (int k = 0; k < 3; k++) pathPts[i][k] = v[i * 3 + k];
@@ -876,7 +1231,7 @@ void handleTouch() {
     down = true; lx = x; ly = y;
     if (x < SIDE_W) {
       int p = constrain(y / (VIEW_H / PAGES), 0, PAGES - 1);
-      if (p != page) { page = p; drawSidebar(); dirty = true; }
+      if (p != page) { page = p; drawSidebar(); dirty = true; jpgLen = 0; sendPage(); }   // 換頁：舊影像不要留著
     } else if (page == PG_3D) {
       if (y >= BAR_Y) barAction(constrain((x - SIDE_W) / (VIEW_W / BAR_N), 0, BAR_N - 1));
       else dragging = true;
@@ -886,6 +1241,19 @@ void handleTouch() {
     } else if (page == PG_JOINT) {
       int row = (y - JROW_Y) / JROW_H;
       if (y >= JROW_Y && row < nJ) { selJoint = (selJoint == row) ? -1 : row; dirty = true; }
+    } else if (page == PG_TASK) {
+      if (y >= TASK_ROW1) taskTouch(x - SIDE_W, y);
+      else dragging = true;                          // 上半部拖曳 = 轉 3D 視角
+    } else if (page == PG_TEACH) {
+      if (y >= TASK_ROW1) teachTouch(x - SIDE_W, y);
+      else dragging = true;
+    } else if (page == PG_DETECT) {
+      detectTouch(x - SIDE_W, y);
+    } else if (page == PG_CTRL) {
+      ctrlTouch(x - SIDE_W, y);
+    } else if (page == PG_DASH) {                     // 儀表：點關節那一列 → 選取
+      int row = (y - DROW_Y) / DROW_H;
+      if (y >= DROW_Y && row < nJ && row < 6) { selJoint = (selJoint == row) ? -1 : row; dirty = true; }
     }
     return;
   }
@@ -937,11 +1305,17 @@ void loop() {
   // 1. 收 UDP（把排隊中的封包一次讀完）
   static char buf[1500];
   while (udp.parsePacket() > 0) {
-    bridgeIP = udp.remoteIP();                         // 記住橋接程式的位址，指令要回傳給它
-    bridgePort = udp.remotePort();
+    IPAddress fromIP = udp.remoteIP();
+    uint16_t  fromPort = udp.remotePort();
     int n = udp.read(buf, sizeof(buf) - 1);
     if (n <= 0) break;
     buf[n] = 0;
+    if (buf[0] == 'U' && buf[1] == ',') {              // 控制台來的（跟橋接是兩支不同的程式，位址要分開記）
+      hubIP = fromIP; hubPort = fromPort;
+      handleHub(buf);
+      continue;
+    }
+    bridgeIP = fromIP; bridgePort = fromPort;          // 記住橋接程式的位址，指令要回傳給它
     handlePacket(buf);
   }
 
@@ -954,6 +1328,7 @@ void loop() {
     camFps  = camCount; camCount = 0;
     rateT = millis();
     dirty = true;
+    sendPage();                                        // 每秒報一次在哪頁（UDP 可能掉、電腦可能重開）
   }
 
   // 4. 觸控
@@ -961,11 +1336,12 @@ void loop() {
 
   // 5. 重畫（最多每秒 15 次）
   static uint32_t lastDraw = 0;
-  bool want = dirty || (newData && page != PG_CAM) || (newJpg && page == PG_CAM);
+  bool camLike = page == PG_CAM || page == PG_DETECT;  // 有 JPEG 的頁：等新影像才重畫（解 JPEG 很花時間）
+  bool want = dirty || (newData && !camLike) || (newJpg && camLike);
   if (want && millis() - lastDraw > 66) {
     render();
     dirty = false; newData = false;
-    if (page == PG_CAM) newJpg = false;
+    if (camLike) newJpg = false;
     lastDraw = millis();
   }
 }
