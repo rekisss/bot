@@ -74,8 +74,8 @@ pkill -9 -f "gz sim"                          # 開工前清 Gazebo
 - 12 物體辨識 A（顏色）✅ 12/21：`locate_object.py`（紅色 → 像素＋深度 → `camera_link_optical` → `base_link`）、`goto_target.py`（夾爪朝下到正上方 5 cm、失敗自動診斷）；（12/26 起環境相機改看正前方，方塊放離底座 0.27～0.38 m）；MoveItPy 的 launch 要拿掉 `sensors`、`camera_points` 參數
 - 示教器 v7（PR #7、`pendant-v7` 分支）：3D／相機／儀表／任務／示教／辨識；儀表、任務、示教寫好，示教播放 ✅ 12/26（等 6 軸 < 2° 才走下一點）；v7.2 的辨識頁、控制頁寫好，燒錄後待確認
 - 控制台 `tools/launcher.py`（tmux，每個指令最多一頁、鏡頭上線自動開 node）、`tools/view_compressed.py`
-- 17 自動夾放＋手機遙控（12/26～27）：臨時夾爪＋手腕鏡頭在 `gripper-temp` 分支 ✅；`tools/phone_teleop.py`（HEBI）✅；`tools/pick_place.py` 第二版（手腕鏡頭對準再夾）**作者電腦待實測**，程式不經 MoveIt、不避障
-- 下一步：實測自動夾放並錄影 → 示教器 v7.2 確認 → 作者決定是否合併 PR #7、`gripper-temp` → 12 B 換 YOLO；OctoMap 手臂殘影 12/26 重開後沒重現，再出現再查
+- 17 自動夾放＋手機遙控（12/26～27）：臨時夾爪＋手腕鏡頭在 `gripper-temp` 分支 ✅；`tools/phone_teleop.py`（HEBI）✅；`tools/pick_place.py` 第二版（手腕鏡頭對準再夾）放進盒子 ✅ 12/27 作者實測；`--aim` = 只對準不夾（示教器「走過去」用，待測），程式不經 MoveIt、不避障
+- 下一步：12 B YOLO（B-1 安裝）→ 自動夾放錄影、示教器「走過去」確認 → 作者決定是否合併 PR #7、`gripper-temp` → 12 B 換 YOLO；OctoMap 手臂殘影 12/26 重開後沒重現，再出現再查
 - 之後：13 夾力控制、14 觸覺夾爪實機 + AI。實體手臂還沒開始
 - 延伸 16 末端鏡頭（2026-12-21 A 過關）：ESP32-S3 CAM（OV3660）→ `esp32_cam.py` → `/camera/image/compressed`，ESP32 的 IP 不固定（`.116`、`.114`），每次先查。**WSL 是 mirrored（示教器要）+ Fast DDS（`.bashrc`）**：鏡頭 `hz` 13.8 Hz、示教器相機頁 5 fps（12/21 晚上確認）。示教器重燒過韌體、橋接改收 `/camera/image/compressed`、觸控 12/21 修好（線沒接觸到＋排針順序）
 

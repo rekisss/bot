@@ -7,6 +7,7 @@
   python3 pick_place.py           # 開始工作，做完會等新的方塊，Ctrl+C 結束
   --to=0.30,-0.15   不用盒子，放到指定的位置（base_link 座標，公尺）；放滿一排會往旁邊排
   --once            全部放完就結束
+  --aim=x,y,頂面高,角度   只到「準備夾」：停在方塊上方、張開夾爪、手腕鏡頭對準，不往下夾（示教器「走過去」用的）
   --speed 0.6       整體速度倍率（預設 1）
   --no-window       不開畫面
 
@@ -181,6 +182,7 @@ class Mover:
         p1, R1, _ = arm.fk(START, arm.tool_chain)
         p2, R2, _ = arm.fk(START)
         self.off, self.Rtc = R1.T @ (p2 - p1), R1.T @ R2          # tool0 → 鏡頭（IK 是對鏡頭解的）
+        self.near = False                               # True = 夾爪轉到離「現在」最近的方向
         self.rho0 = math.atan2(R1[1, 1], R1[0, 1]) - math.atan2(p1[1], p1[0])   # joint6 = 0 時手指的方向
 
     def sync(self, q):
@@ -192,7 +194,7 @@ class Mover:
 
     def best_yaw(self, yaw, xy, period):
         """方塊轉 90° 一樣 → 挑 joint6 轉最少的那個方向（最多轉 45°）"""
-        home = self.rho0 + math.atan2(xy[1], xy[0])
+        home = self.s[3] if self.near else self.rho0 + math.atan2(xy[1], xy[0])
         return home + wrap(yaw - home, period)
 
     def step(self, xy, z, yaw, dt, travel=TRAVEL, k=1.0, vz=0.40):
@@ -252,7 +254,9 @@ class Worker:
     """狀態機：start → look → pick → grip → lift → place → drop → up → look ..."""
     HOME = (0.24, 0.0, 0.26)                            # 等待的位置：抬高、不擋相機
 
-    def __init__(self, arm, vision, to=None, speed=1.0, log=print):
+    def __init__(self, arm, vision, to=None, speed=1.0, log=print, aim=None):
+        self.aim, self.result = aim, None               # aim = 只對準不夾的那個方塊；result = 0 對準、3 沒對準、4 到不了
+        self.calm, self.q_old = 0.0, None
         self.eye, self.move, self.hand, self.to = vision, Mover(arm, speed), Gripper(), to
         self.wrist = WristEye(arm)
         self.still = 0.0                                # 手臂停穩多久了
@@ -331,6 +335,8 @@ class Worker:
         self.memory = [o for o in self.memory if t - o[1] < 3.0 and
                        all(np.linalg.norm(o[0] - b['xy']) > 0.01 for b in self.eye.boxes)] + [(b['xy'], self.eye.t) for b in self.eye.boxes]
         if self.state == 'start':
+            if self.aim is not None:
+                return self.start_aim(q, f, t, dt)
             if m.q is None:
                 m.q = q.copy()
                 self.hand.state, self.hand.cmd = 'opening', f.copy()
@@ -393,6 +399,28 @@ class Worker:
         cmd, _ = self.hand.step(f, 0.0, event, t, dt)
         return m.q, cmd
 
+    def start_aim(self, q, f, t, dt):
+        """示教器已經用 MoveIt 走到方塊上方 → 等手臂停下來，從現在的姿勢直接接手"""
+        moving = self.q_old is None or np.max(np.abs(q - self.q_old)) > 0.002
+        self.q_old, self.calm = q.copy(), 0.0 if moving else self.calm + dt
+        if self.calm > 0.2:
+            tilt = self.move.arm.fk(q, self.move.arm.tool_chain)[1][2, 2]
+            if tilt > -math.cos(math.radians(5)):
+                self.say('夾爪沒有朝下，先用「走過去」到方塊上方')
+                self.finish(4)
+            else:
+                self.move.near = True
+                self.move.sync(q)
+                self.goal = self.aim
+                self.hand.state, self.hand.cmd = 'opening', f.copy()
+                self.say('張開夾爪、手腕鏡頭對準中...')
+                self.go('pick', t)
+        return q, None
+
+    def finish(self, code):
+        self.result = code
+        self.idle = True
+
     def approach(self, q, t, dt, age):
         """pick：飛到正上方 → aim：停穩、手腕鏡頭對準 → down：垂直往下"""
         m = self.move
@@ -406,6 +434,9 @@ class Worker:
         there = ok and exy < 0.004 and ez < 0.005 and abs(wrap(m.s[3] - yaw)) < 0.05
         self.still = self.still + dt if there else 0.0
         if age > (3 if self.state == 'down' else 6) or not ok and age > 1:
+            if self.aim is not None:
+                self.say('到不了這個方塊的正上方')
+                return self.finish(4)
             self.fail(t, '被擋住，降不下去' if self.state == 'down' and ok else '到不了這個方塊')
         elif self.state == 'pick' and self.still > 0.1:
             self.aims = 0
@@ -419,10 +450,17 @@ class Worker:
                     off = np.linalg.norm(got[0] - b['xy'])
                     self.goal = dict(b, xy=got[0], yaw=got[1])
                     self.aims += 1
-                    if off < 0.003 or self.aims >= 4:   # 對準了
+                    if self.aim is not None:
+                        if off < 0.003 and self.hand.state != 'opening':
+                            self.say(f'對準了，可以夾了：({got[0][0]:.3f}, {got[0][1]:.3f})')
+                            self.finish(0)
+                    elif off < 0.003 or self.aims >= 4:   # 對準了
                         self.say('對準了，往下夾')
                         self.go('down', t)
-            if self.state == 'aim' and age > 1.5:
+            if self.aim is not None and age > 3 and self.result is None:
+                self.say('手腕鏡頭沒看到方塊，停在上方（沒有對準）')
+                self.finish(3)
+            elif self.aim is None and self.state == 'aim' and age > 1.5:
                 self.say('手腕鏡頭看不到方塊，用環境相機的位置夾')
                 self.go('down', t)
         elif self.state == 'down' and self.still > 0.05:
@@ -557,6 +595,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--to', help='放到指定位置 x,y（公尺），例如 0.30,-0.15')
     ap.add_argument('--once', action='store_true')
+    ap.add_argument('--aim', help='只到準備夾的位置：x,y,頂面高（公尺）,角度（rad）')
     ap.add_argument('--speed', type=float, default=1.0)
     ap.add_argument('--no-window', action='store_true')
     ap.add_argument('--debug', action='store_true', help='印出每一步想去哪、實際在哪（除錯用）')
@@ -571,6 +610,13 @@ def main():
         if not R_MIN < math.hypot(*to) < R_MAX:
             raise SystemExit(f'({to[0]}, {to[1]}) 碰不到：離底座要 {R_MIN}～{R_MAX} 公尺，現在是 {math.hypot(*to):.2f}')
     speed = min(max(a.speed, 0.2), 1.5)
+    aim = None
+    if a.aim:
+        try:
+            x, y, top, yaw = [float(v) for v in a.aim.split(',')]
+        except ValueError:
+            raise SystemExit('--aim 要寫成 x,y,頂面高,角度，例如 --aim=0.30,0.05,0.04,0.3')
+        aim = dict(xy=np.array([x, y]), top=top, yaw=yaw, size=np.array([0.04, 0.04]), seen=9)
 
     import rclpy
     from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
@@ -580,7 +626,7 @@ def main():
     from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
     eye = Vision(T.URDF)
-    w = Worker(Arm(T.URDF), eye, to, speed, log=lambda s: print(s, flush=True))
+    w = Worker(Arm(T.URDF), eye, to, speed, log=lambda s: print(s, flush=True), aim=aim)
     rclpy.init()
     node = Node('pick_place')
     now, cam = {}, {'K': None, 'depth': {}, 'bgr': None, 'color': {}}
@@ -649,7 +695,9 @@ def main():
                   'tray', None if tr is None else (tr['xy'].round(3), round(tr['yaw'], 2), tr['size'].round(3)), w.slot, 'f', round(now[fingers[0]], 4), round(now[fingers[1]], 4), None if g is None else np.round(g, 4), flush=True)
         if g is not None:
             send(grip_pub, fingers, g, 50)
-        if a.once and w.idle:
+        if aim is not None and w.result is not None:
+            last['stop'] = True
+        elif a.once and w.idle:
             print(f'完成，共放好 {w.done} 個', flush=True)
             last['stop'] = True
 
@@ -661,7 +709,7 @@ def main():
                 cv2.imshow('pick and place', draw(cam['bgr'], eye, w, cam['K']))
                 cv2.waitKey(1)
         node.create_timer(0.1, show)
-    print('自動夾放：Ctrl+C 結束\n模式：' + ('放進藍色盒子' if to is None else f'放到指定位置 ({to[0]}, {to[1]})，不管盒子在哪'), flush=True)
+    print('自動夾放：Ctrl+C 結束\n模式：' + ('只對準，不往下夾' if aim is not None else '放進藍色盒子' if to is None else f'放到指定位置 ({to[0]}, {to[1]})，不管盒子在哪'), flush=True)
     try:
         ex = SingleThreadedExecutor()
         ex.add_node(node)
@@ -673,7 +721,8 @@ def main():
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
+    return w.result or 0
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())
