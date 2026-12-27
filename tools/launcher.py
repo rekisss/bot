@@ -243,6 +243,12 @@ def run_in_terminal(key, *args):
     name = window_name(key, args)
 
     exists = name in windows()
+    if exists and key == 'pick' and busy(name):                    # 12/27：「放進盒子」和「指定位置」共用一頁
+        tmux('send-keys', '-t', f'{SESSION}:{name}', 'C-c')        # 以前在跑時按另一個只會切頁、模式沒換 → 先停再重跑
+        for _ in range(30):
+            time.sleep(0.2)
+            if not busy(name):
+                break
     if exists and (key in LONG or busy(name)):
         tmux('select-window', '-t', f'{SESSION}:{name}')
         state = '在跑' if busy(name) else '已經停了（要重開：在那頁按 ↑ 再 Enter）'
@@ -464,7 +470,7 @@ def gui():
     btn(f, '放藍色盒子／搬到別處', 'tray', 3, 0)
     btn(f, '收掉盒子', 'tray', 3, 1, lambda: ['0'])
     btn(f, '自動夾放 → 放進盒子', 'pick', 4, 0)
-    btn(f, '自動夾放 → 指定位置', 'pick', 4, 1, lambda: [spot()])
+    btn(f, '自動夾放 → 指定位置（不用盒子）', 'pick', 4, 1, lambda: [spot()])
     pt = ttk.Frame(f); pt.grid(row=5, column=0, columnspan=2, sticky='w', padx=6)
     ttk.Label(pt, text='指定位置 x,y（公尺）').pack(side='left')
     to_xy = ttk.Entry(pt, width=14); to_xy.insert(0, '0.05,-0.31'); to_xy.pack(side='left', padx=4)

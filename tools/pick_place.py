@@ -528,7 +528,7 @@ def draw(bgr, eye, w, K):
         pts = [px(tr['xy'][0] + c * i - s * j, tr['xy'][1] + s * i + c * j, tr['top'])
                for i, j in ((a, b), (a, -b), (-a, -b), (-a, b))]
         cv2.polylines(img, [np.array(pts)], True, (255, 200, 0), 2, cv2.LINE_AA)
-        cv2.putText(img, 'TRAY', pts[1], cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 200, 0), 2, cv2.LINE_AA)
+        cv2.putText(img, 'TRAY' if w.to is None else 'TRAY (not used)', pts[1], cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 200, 0), 2, cv2.LINE_AA)
     for b in eye.boxes:
         x, y, bw, bh = [k * v for v in b['uv']]
         col = (120, 220, 120) if w.finished(b) else (0, 255, 255)
@@ -538,7 +538,9 @@ def draw(bgr, eye, w, K):
     elif w.state in ('place', 'drop') and w.slot is not None:
         cv2.drawMarker(img, px(*w.slots()[w.slot], 0.02), (0, 255, 0), cv2.MARKER_CROSS, 30, 2)
     cv2.rectangle(img, (0, 0), (img.shape[1], 34), (40, 40, 40), -1)
-    cv2.putText(img, f'{STATE_EN.get(w.state, "")}   done {w.done}', (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
+    mode = 'TRAY' if w.to is None else f'POINT {w.to[0]:.2f},{w.to[1]:.2f}'
+    state = 'TO POINT' if w.state == 'place' and w.to is not None else STATE_EN.get(w.state, '')
+    cv2.putText(img, f'[{mode}] {state}  done {w.done}', (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
     return img
 
 
@@ -659,7 +661,7 @@ def main():
                 cv2.imshow('pick and place', draw(cam['bgr'], eye, w, cam['K']))
                 cv2.waitKey(1)
         node.create_timer(0.1, show)
-    print('自動夾放：Ctrl+C 結束')
+    print('自動夾放：Ctrl+C 結束\n模式：' + ('放進藍色盒子' if to is None else f'放到指定位置 ({to[0]}, {to[1]})，不管盒子在哪'), flush=True)
     try:
         ex = SingleThreadedExecutor()
         ex.add_node(node)
